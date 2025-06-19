@@ -3,6 +3,7 @@ build/
 devel/
 install/
 log/
+logs/
 *.log
 
 # === ROS workspace files ===
@@ -19,6 +20,9 @@ cmake_install.cmake
 Makefile
 *.so
 *.a
+
+# === catkin files ===
+.catkin_tools/
 
 # === Python cache ===
 __pycache__/
