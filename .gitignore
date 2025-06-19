@@ -1,0 +1,53 @@
+# === ROS build and development ===
+build/
+devel/
+install/
+log/
+*.log
+
+# === ROS workspace files ===
+*.swp
+*.swo
+*.bak
+*.orig
+*.tmp
+
+# === CMake files ===
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+*.so
+*.a
+
+# === Python cache ===
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# === ROS launch and config files (ignore temporary edits) ===
+*.launch~
+*.yaml~
+*.rviz~
+
+# === VS Code and other IDE settings ===
+.vscode/
+.idea/
+
+# === macOS files ===
+.DS_Store
+
+# === Other common ===
+*.user
+*.db
+*.sqlite
+tags
+*.tag
+
+# === ROS 2 additional (optional, if支持ROS2) ===
+colcon*
+*.colcon_install_layout
+
+# === Git ===
+!.gitignore
