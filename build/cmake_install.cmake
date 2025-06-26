@@ -135,6 +135,7 @@ endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   # Include the install script for each subdirectory.
+  include("/home/jiaweihe/i2ros/build/decision_maker/cmake_install.cmake")
   include("/home/jiaweihe/i2ros/build/simulation/cmake_install.cmake")
   include("/home/jiaweihe/i2ros/build/dummy_controller/cmake_install.cmake")
 

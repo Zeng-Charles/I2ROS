@@ -319,6 +319,15 @@ cpp_common_DIR:PATH=/home/jiaweihe/anaconda3/envs/ros_noetic/share/cpp_common/cm
 cv_bridge_DIR:PATH=/home/jiaweihe/anaconda3/envs/ros_noetic/share/cv_bridge/cmake
 
 //Value Computed by CMake
+decision_maker_BINARY_DIR:STATIC=/home/jiaweihe/i2ros/build/decision_maker
+
+//Value Computed by CMake
+decision_maker_IS_TOP_LEVEL:STATIC=OFF
+
+//Value Computed by CMake
+decision_maker_SOURCE_DIR:STATIC=/home/jiaweihe/i2ros/src/decision_maker
+
+//Value Computed by CMake
 dummy_controller_BINARY_DIR:STATIC=/home/jiaweihe/i2ros/build/dummy_controller
 
 //Value Computed by CMake
@@ -556,7 +565,7 @@ CMAKE_MODULE_LINKER_FLAGS_RELWITHDEBINFO-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_NM
 CMAKE_NM-ADVANCED:INTERNAL=1
 //number of local generators
-CMAKE_NUMBER_OF_MAKEFILES:INTERNAL=4
+CMAKE_NUMBER_OF_MAKEFILES:INTERNAL=5
 //ADVANCED property for variable: CMAKE_OBJCOPY
 CMAKE_OBJCOPY-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_OBJDUMP
