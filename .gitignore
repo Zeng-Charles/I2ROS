@@ -1,0 +1,9 @@
+build/
+devel/
+install/
+logs/
+*.swp
+*.pyc
+*.pyo
+*.so
+*.DS_Store
