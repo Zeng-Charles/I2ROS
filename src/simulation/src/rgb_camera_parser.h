@@ -2,6 +2,11 @@
 
 #include <unordered_map>
 #include <ros/ros.h>
+#include <tf2/LinearMath/Quaternion.h>
+#include <tf2_ros/transform_broadcaster.h>
+#include <geometry_msgs/PoseStamped.h>
+#include <geometry_msgs/TwistStamped.h>
+#include <geometry_msgs/TransformStamped.h>
 #include <sensor_msgs/Image.h>
 #include <sensor_msgs/CameraInfo.h>
 #include <cv_bridge/cv_bridge.h>
@@ -9,6 +14,8 @@
 #include <opencv2/imgproc/imgproc.hpp>
 #include "unity_stream_parser.h"
 #include "TCPImageServer.h"
+
+#include <iostream>
 
 class RGBCameraParser : public UnityStreamParser {
 public:
@@ -92,12 +99,78 @@ protected:
     }
     monochrome_ = stream_reader.ReadInt() == 1;
     fov_ = stream_reader.ReadFloat();
+    std::cout << "FOV: " << fov_ << ", Clip Plane: " << clip_plane_ << std::endl;    //print just for test
     clip_plane_ = stream_reader.ReadFloat();
     return image_server_->GetImage();
   }
 
+  void ParseState(const UnityHeader& header){
+      pose_subscribers_[header.name]= nh_.subscribe(header.name + "/pose", 10, &RGBCameraParser::PoseCallback, this);
+      twist_subscribers_[header.name] = nh_.subscribe(header.name + "/twist", 10, &RGBCameraParser::TwistCallback, this);
+  }
+
+  virtual void PoseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg){
+      ParseCoordSysRGBLeft(msg);
+      ParseCoordSysRGBRight(msg);
+  }
+
+  virtual void TwistCallback(const geometry_msgs::TwistStamped::ConstPtr& msg){
+    return;  //this function has not been used, if we need the twist info, 
+             //come back here and implement it 
+  }
+
+  void ParseCoordSysRGBLeft(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
+
+  geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
+  tf->header.stamp = pose_msg->header.stamp;
+  tf->header.frame_id = "OurCar/INS";
+  tf->child_frame_id = "RGB_Left";
+
+  tf->transform.translation.x = 0.82;
+  tf->transform.translation.y = -0.2;
+  tf->transform.translation.z = 0.56;
+
+  tf2::Quaternion q_yaw, q_pitch, q_final;
+  q_pitch.setRPY(0, M_PI/2, 0);
+  q_yaw.setRPY(0, 0, -M_PI/2);
+  q_final = q_pitch * q_yaw;
+  q_final.normalize();
+
+  tf->transform.rotation.x = q_final.x();
+  tf->transform.rotation.y = q_final.y();
+  tf->transform.rotation.z = q_final.z();
+  tf->transform.rotation.w = q_final.w();
+
+  tf_broadcaster.sendTransform(*tf);
+  }
+
+  void ParseCoordSysRGBRight(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
+
+  geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
+  tf->header.stamp = pose_msg->header.stamp;
+  tf->header.frame_id = "OurCar/INS";
+  tf->child_frame_id = "RGB_Right";
+
+  tf->transform.translation.x = 0.82;
+  tf->transform.translation.y = 0.2;
+  tf->transform.translation.z = 0.56;
+
+  tf2::Quaternion q_yaw, q_pitch, q_final;
+  q_pitch.setRPY(0, M_PI/2, 0);
+  q_yaw.setRPY(0, 0, -M_PI/2);
+  q_final = q_pitch * q_yaw;
+  q_final.normalize();
+
+  tf->transform.rotation.x = q_final.x();
+  tf->transform.rotation.y = q_final.y();
+  tf->transform.rotation.z = q_final.z();
+  tf->transform.rotation.w = q_final.w();
+
+  tf_broadcaster.sendTransform(*tf);
+  }
 
   std::unique_ptr<TCPImageServer> image_server_;
+  tf2_ros::TransformBroadcaster tf_broadcaster;
 private:
   float fov_;
   float clip_plane_;
@@ -105,4 +178,7 @@ private:
   std::unordered_map<std::string, ros::Publisher> image_publishers_;
   std::unordered_map<std::string, ros::Publisher> info_publishers_;
   ros::NodeHandle nh_;
+
+  std::unordered_map<std::string, ros::Subscriber> pose_subscribers_;
+  std::unordered_map<std::string, ros::Subscriber> twist_subscribers_;
 };
