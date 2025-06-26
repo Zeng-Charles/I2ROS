@@ -19,6 +19,8 @@ find_package(catkin REQUIRED COMPONENTS
 	sensor_msgs
 	std_msgs
 	tf
+        tf2
+        tf2_ros
 	image_transport
         cv_bridge
         message_generation
