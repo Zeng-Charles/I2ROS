@@ -83,7 +83,7 @@ public:
     geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
     tf->header.stamp = pose_msg.header.stamp;
     tf->header.frame_id = "world";
-    tf->child_frame_id = "OurCar/INS";
+    tf->child_frame_id = header.name;
 
     tf->transform.translation.x = pose_msg.pose.position.x;
     tf->transform.translation.y = pose_msg.pose.position.y;
