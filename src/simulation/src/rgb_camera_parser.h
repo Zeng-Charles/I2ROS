@@ -122,7 +122,7 @@ protected:
   geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
   tf->header.stamp = pose_msg->header.stamp;
   tf->header.frame_id = "OurCar/CoM";
-  tf->child_frame_id = "RGB_Left";
+  tf->child_frame_id = "OurCar/Sensors/RGBCameraLeft";
 
   tf->transform.translation.x = 0.82;
   tf->transform.translation.y = -0.2;
@@ -147,7 +147,7 @@ protected:
   geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
   tf->header.stamp = pose_msg->header.stamp;
   tf->header.frame_id = "OurCar/CoM";
-  tf->child_frame_id = "RGB_Right";
+  tf->child_frame_id = "OurCar/Sensors/RGBCameraRight";
 
   tf->transform.translation.x = 0.82;
   tf->transform.translation.y = 0.2;

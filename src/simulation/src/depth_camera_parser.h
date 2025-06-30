@@ -52,7 +52,7 @@ protected:
     geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
     tf->header.stamp = pose_msg->header.stamp;
     tf->header.frame_id = "OurCar/CoM";
-    tf->child_frame_id = "Depth";
+    tf->child_frame_id = "OurCar/Sensors/DepthCamera";
 
     tf->transform.translation.x = 0.82;
     tf->transform.translation.y = 0.0;
@@ -70,5 +70,10 @@ protected:
     tf->transform.rotation.w = q_final.w();
 
     tf_broadcaster.sendTransform(*tf);
+
+    geometry_msgs::TransformStamped::Ptr tf_seg = tf;
+    tf_seg->child_frame_id = "OOurCar/Sensors/SegCamera";
+
+    tf_broadcaster.sendTransform(*tf_seg);
   }
 };
