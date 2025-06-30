@@ -51,7 +51,7 @@ protected:
   void ParseCoordSysDepth(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
     geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
     tf->header.stamp = pose_msg->header.stamp;
-    tf->header.frame_id = "OurCar/INS";
+    tf->header.frame_id = "OurCar/CoM";
     tf->child_frame_id = "Depth";
 
     tf->transform.translation.x = 0.82;
@@ -69,6 +69,7 @@ protected:
     tf->transform.rotation.z = q_final.z();
     tf->transform.rotation.w = q_final.w();
 
+    ROS_INFO("Broadcasting tf: OurCar/INS -> Depth");
     tf_broadcaster.sendTransform(*tf);
   }
 };

@@ -26,6 +26,7 @@ public:
                             double time_offset) override {
     auto img = ParseImage(stream_reader);
     PublishImage(header, img, time_offset);
+    ParseState(header);
     return true;
   }
 
@@ -105,13 +106,15 @@ protected:
   }
 
   void ParseState(const UnityHeader& header){
-      pose_subscribers_[header.name]= nh_.subscribe(header.name + "/pose", 10, &RGBCameraParser::PoseCallback, this);
-      twist_subscribers_[header.name] = nh_.subscribe(header.name + "/twist", 10, &RGBCameraParser::TwistCallback, this);
+    ROS_INFO_STREAM("Subscribing to topic: " << header.name << "/pose");
+    pose_subscribers_[header.name]= nh_.subscribe("OurCar/CoM/pose", 10, &RGBCameraParser::PoseCallback, this);
+    twist_subscribers_[header.name] = nh_.subscribe("OurCar/CoM/twist", 10, &RGBCameraParser::TwistCallback, this);
   }
 
   virtual void PoseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg){
-      ParseCoordSysRGBLeft(msg);
-      ParseCoordSysRGBRight(msg);
+    ROS_INFO("PoseCallBack called");
+    ParseCoordSysRGBLeft(msg);
+    ParseCoordSysRGBRight(msg);
   }
 
   virtual void TwistCallback(const geometry_msgs::TwistStamped::ConstPtr& msg){
@@ -123,7 +126,7 @@ protected:
 
   geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
   tf->header.stamp = pose_msg->header.stamp;
-  tf->header.frame_id = "OurCar/INS";
+  tf->header.frame_id = "OurCar/CoM";
   tf->child_frame_id = "RGB_Left";
 
   tf->transform.translation.x = 0.82;
@@ -148,7 +151,7 @@ protected:
 
   geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
   tf->header.stamp = pose_msg->header.stamp;
-  tf->header.frame_id = "OurCar/INS";
+  tf->header.frame_id = "OurCar/CoM";
   tf->child_frame_id = "RGB_Right";
 
   tf->transform.translation.x = 0.82;
