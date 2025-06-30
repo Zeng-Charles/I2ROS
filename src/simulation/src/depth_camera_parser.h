@@ -69,7 +69,6 @@ protected:
     tf->transform.rotation.z = q_final.z();
     tf->transform.rotation.w = q_final.w();
 
-    ROS_INFO("Broadcasting tf: OurCar/INS -> Depth");
     tf_broadcaster.sendTransform(*tf);
   }
 };
