@@ -15,8 +15,6 @@
 #include "unity_stream_parser.h"
 #include "TCPImageServer.h"
 
-#include <iostream>
-
 class RGBCameraParser : public UnityStreamParser {
 public:
   RGBCameraParser() : nh_("~") { };
@@ -100,19 +98,16 @@ protected:
     }
     monochrome_ = stream_reader.ReadInt() == 1;
     fov_ = stream_reader.ReadFloat();
-    std::cout << "FOV: " << fov_ << ", Clip Plane: " << clip_plane_ << std::endl;    //print just for test
     clip_plane_ = stream_reader.ReadFloat();
     return image_server_->GetImage();
   }
 
   void ParseState(const UnityHeader& header){
-    ROS_INFO_STREAM("Subscribing to topic: " << header.name << "/pose");
     pose_subscribers_[header.name]= nh_.subscribe("OurCar/CoM/pose", 10, &RGBCameraParser::PoseCallback, this);
     twist_subscribers_[header.name] = nh_.subscribe("OurCar/CoM/twist", 10, &RGBCameraParser::TwistCallback, this);
   }
 
   virtual void PoseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg){
-    ROS_INFO("PoseCallBack called");
     ParseCoordSysRGBLeft(msg);
     ParseCoordSysRGBRight(msg);
   }
