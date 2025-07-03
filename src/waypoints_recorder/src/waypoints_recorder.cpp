@@ -3,58 +3,41 @@
 #include <yaml-cpp/yaml.h>
 #include <fstream>
 #include <vector>
-#include <termios.h>
-#include <unistd.h>
-#include <string>
+#include <cmath>
 
 class WaypointRecorder {
+private:
     ros::NodeHandle nh_;
     ros::Subscriber pose_sub_;
-    geometry_msgs::PoseStamped current_pose_;
+
     std::vector<geometry_msgs::PoseStamped> waypoints_;
-    std::string output_path_;
+    geometry_msgs::PoseStamped last_pose_;
+    bool has_last_pose_ = false;
+
+    std::string output_file_ = "waypoints.yaml";
+    double min_distance_ = 2.0;
 
 public:
     WaypointRecorder() {
-        pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &WaypointRecorder::poseCallback, this);
-        nh_.param<std::string>("output_path", output_path_, "waypoints.yaml");
-    }
+        std::string pose_topic = "/Unity_ROS_message_Rx/OurCar/CoM/pose";
 
-    void spin() {
-        ROS_INFO("Press SPACE to record a waypoint, CTRL+C to exit.");
-        setRawMode(true);
+        pose_sub_ = nh_.subscribe(pose_topic, 1, &WaypointRecorder::poseCallback, this);
 
-        while (ros::ok()) {
-            ros::spinOnce();
-            if (kbhit()) {
-                char c = getchar();
-                if (c == ' ') {
-                    recordCurrentPose();
-                }
-            }
-            usleep(10000);
-        }
-
-        setRawMode(false);
-        saveToYAML();
-    }
-
-private:
-    void recordCurrentPose() {
-        waypoints_.push_back(current_pose_);
-
-        double yaw = 2 * std::atan2(current_pose_.pose.orientation.z, current_pose_.pose.orientation.w);
-        ROS_INFO("Recorded pose: x=%.3f y=%.3f θ=%.2f°",
-                 current_pose_.pose.position.x,
-                 current_pose_.pose.position.y,
-                 yaw * 180.0 / M_PI);
+        ROS_INFO_STREAM("Recording from topic: " << pose_topic);
+        ROS_INFO_STREAM("Output file: " << output_file_);
+        ROS_INFO_STREAM("Min distance between waypoints: " << min_distance_ << " m");
     }
 
     void poseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) {
-        current_pose_ = *msg;
+        if (!has_last_pose_ || distance(last_pose_, *msg) >= min_distance_) {
+            waypoints_.push_back(*msg);
+            last_pose_ = *msg;
+            has_last_pose_ = true;
+            ROS_INFO_STREAM("Recorded waypoint #" << waypoints_.size());
+        }
     }
 
-    void saveToYAML() {
+    void saveToYaml() {
         YAML::Emitter out;
         out << YAML::BeginMap;
         out << YAML::Key << "waypoints" << YAML::Value << YAML::BeginSeq;
@@ -74,36 +57,29 @@ private:
         out << YAML::EndSeq;
         out << YAML::EndMap;
 
-        std::ofstream fout(output_path_);
+        std::ofstream fout(output_file_);
         fout << out.c_str();
+        fout.close();
 
-        ROS_INFO("Saved %zu full pose waypoints to %s", waypoints_.size(), output_path_.c_str());
+        ROS_INFO_STREAM("Saved " << waypoints_.size() << " waypoints to " << output_file_);
     }
 
-    void setRawMode(bool enable) {
-        static struct termios oldt, newt;
-        if (enable) {
-            tcgetattr(STDIN_FILENO, &oldt);
-            newt = oldt;
-            newt.c_lflag &= ~(ICANON | ECHO);
-            tcsetattr(STDIN_FILENO, TCSANOW, &newt);
-        } else {
-            tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
-        }
+    double distance(const geometry_msgs::PoseStamped& p1, const geometry_msgs::PoseStamped& p2) {
+        double dx = p1.pose.position.x - p2.pose.position.x;
+        double dy = p1.pose.position.y - p2.pose.position.y;
+        double dz = p1.pose.position.z - p2.pose.position.z;
+        return std::sqrt(dx*dx + dy*dy + dz*dz);
     }
 
-    bool kbhit() {
-        struct timeval tv = {0L, 0L};
-        fd_set fds;
-        FD_ZERO(&fds);
-        FD_SET(0, &fds);
-        return select(1, &fds, NULL, NULL, &tv) > 0;
+    void spin() {
+        ros::spin();
+        saveToYaml();
     }
 };
 
 int main(int argc, char** argv) {
     ros::init(argc, argv, "waypoint_recorder");
-    WaypointRecorder waypointrecorder;
-    waypointrecorder.spin();
+    WaypointRecorder recorder;
+    recorder.spin();
     return 0;
 }

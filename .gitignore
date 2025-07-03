@@ -55,3 +55,6 @@ colcon*
 
 # === Git ===
 !.gitignore
+
+# === waypoints.yaml ===
+waypoints.yaml
