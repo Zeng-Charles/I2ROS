@@ -17,7 +17,7 @@ class PathPlanner{
 
     PathPlanner(){
         desired_path_sub_  = nh_.subscribe("/desired_path",1 , &PathPlanner::pathCallback, this);
-        path_pub_ = nh_.advertise<nav_msgs::Path>("/smooth_path", 1 );
+        path_pub_ = nh_.advertise<nav_msgs::Path>("/global_path", 1 );
 
     };
 
@@ -27,6 +27,7 @@ class PathPlanner{
         desired_path_ = *msg;
         smoothed_path_ = smoothPath(desired_path_);
         path_pub_.publish(smoothed_path_);
+        ROS_INFO_ONCE("Smoothed path published with %zu points.", smoothed_path_.poses.size());
     };
     
     nav_msgs::Path smoothPath (const nav_msgs::Path& raw){
@@ -59,7 +60,7 @@ class PathPlanner{
         nav_msgs::Path path_out;
         path_out.header = raw.header;
 
-        double step = 1; 
+        double step = 0.5; 
         for (double si = s.front(); si <= s.back(); si += step) {
             double xi = sx(si);
             double yi = sy(si);

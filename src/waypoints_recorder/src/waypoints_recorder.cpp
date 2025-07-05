@@ -15,7 +15,7 @@ private:
     bool has_last_pose_ = false;
 
     std::string output_file_ = "waypoints.yaml";
-    double min_distance_ = 2.0;
+    double min_distance_ = 5.0;
 
 public:
     WaypointRecorder() {
