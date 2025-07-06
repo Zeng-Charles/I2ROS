@@ -9,7 +9,7 @@
 class OctomapBuilder {
 public:
     OctomapBuilder(double resolution) : tree(resolution) {
-        octomap_pub_ = nh_.advertise<octomap_msgs::Octomap>("/Perception/octomap/octomap_binary", 1, true);
+        octomap_publisher_ = nh_.advertise<octomap_msgs::Octomap>("/Perception/octomap/octomap_binary", 1, true);
 
         point_subscriber_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points", 1, &OctomapBuilder::pointCallback, this);
         tree.setProbHit(0.7);
@@ -46,13 +46,13 @@ public:
         map_msg.header.frame_id = "world";
         map_msg.header.stamp = pose_msg -> header.stamp;
         if(octomap_msgs::fullMapToMsg(tree, map_msg)) {
-            octomap_pub_.publish(map_msg);
+            octomap_publisher_.publish(map_msg);
         }
     }
 
 private:
     ros::NodeHandle nh_;
-    ros::Publisher octomap_pub_;
+    ros::Publisher octomap_publisher_;
     ros::Subscriber point_subscriber_;
     tf::TransformListener tf_listener_;
     octomap::OcTree tree;
