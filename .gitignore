@@ -61,3 +61,4 @@ build/simulation/libsocket-prefix/src/libsocket/
 # === Git ===
 !.gitignore
 
+*.pdf
