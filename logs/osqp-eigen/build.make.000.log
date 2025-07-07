@@ -1,7 +1,0 @@
-[35m[1mScanning dependencies of target OsqpEigen[0m
-[ 20%] [32mBuilding CXX object CMakeFiles/OsqpEigen.dir/src/Settings.cpp.o[0m
-[ 60%] [32mBuilding CXX object CMakeFiles/OsqpEigen.dir/src/Solver.cpp.o[0m
-[ 80%] [32mBuilding CXX object CMakeFiles/OsqpEigen.dir/src/Debug.cpp.o[0m
-[ 80%] [32mBuilding CXX object CMakeFiles/OsqpEigen.dir/src/Data.cpp.o[0m
-[100%] [32m[1mLinking CXX shared library libOsqpEigen.so[0m
-[100%] Built target OsqpEigen
