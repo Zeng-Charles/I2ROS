@@ -1,1 +1,0 @@
-/home/cheng/Desktop/ros/ros_project/project/devel/.private/catkin_tools_prebuild/local_setup.sh

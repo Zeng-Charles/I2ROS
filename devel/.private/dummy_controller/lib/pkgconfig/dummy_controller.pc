@@ -1,8 +1,0 @@
-prefix=/home/cheng/Desktop/ros/ros_project/project/devel/.private/dummy_controller
-
-Name: dummy_controller
-Description: Description of dummy_controller
-Version: 0.0.6657
-Cflags: 
-Libs: -L${prefix}/lib 
-Requires: simulation roscpp std_msgs message_runtime

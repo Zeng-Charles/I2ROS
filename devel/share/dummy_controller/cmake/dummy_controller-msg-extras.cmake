@@ -1,1 +1,0 @@
-/home/cheng/Desktop/ros/ros_project/project/devel/.private/dummy_controller/share/dummy_controller/cmake/dummy_controller-msg-extras.cmake

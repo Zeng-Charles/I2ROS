@@ -1,1 +1,0 @@
-/home/cheng/Desktop/ros/ros_project/project/devel/.private/dummy_controller/share/roseus/ros/dummy_controller/manifest.l

@@ -1,9 +1,0 @@
-[35m[1mScanning dependencies of target dummy_controller_node[0m
-[35m[1mScanning dependencies of target mpc_controller_node[0m
-[ 20%] [32mBuilding CXX object CMakeFiles/dummy_controller_node.dir/src/dummy_controller_node.cpp.o[0m
-[ 40%] [32mBuilding CXX object CMakeFiles/mpc_controller_node.dir/src/mpc_controller.cpp.o[0m
-[ 60%] [32mBuilding CXX object CMakeFiles/mpc_controller_node.dir/src/mpc_controller_node.cpp.o[0m
-[ 80%] [32m[1mLinking CXX executable /home/cheng/Desktop/ros/ros_project/project/devel/.private/dummy_controller/lib/dummy_controller/dummy_controller_node[0m
-[100%] [32m[1mLinking CXX executable /home/cheng/Desktop/ros/ros_project/project/devel/.private/dummy_controller/lib/dummy_controller/mpc_controller_node[0m
-[100%] Built target dummy_controller_node
-[100%] Built target mpc_controller_node
