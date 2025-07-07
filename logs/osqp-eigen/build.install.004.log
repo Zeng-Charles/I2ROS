@@ -1,0 +1,21 @@
+[100%] Built target OsqpEigen
+[36mInstall the project...[0m
+-- Install configuration: "Release"
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/lib/libOsqpEigen.so.0.10.1
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/lib/libOsqpEigen.so
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/OsqpEigen.h
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Constants.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/SparseMatrixHelper.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/SparseMatrixHelper.tpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Data.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Data.tpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Settings.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Solver.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Solver.tpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Compat.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/include/OsqpEigen/Debug.hpp
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/lib/cmake/OsqpEigen/OsqpEigenConfigVersion.cmake
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/lib/cmake/OsqpEigen/OsqpEigenConfig.cmake
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/lib/cmake/OsqpEigen/OsqpEigenTargets.cmake
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/lib/cmake/OsqpEigen/OsqpEigenTargets-release.cmake
+-- Up-to-date: /home/cheng/Desktop/ros/ros_project/project/devel/share/cmake/osqp-eigen/package.xml
