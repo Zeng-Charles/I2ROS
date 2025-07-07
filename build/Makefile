@@ -523,6 +523,32 @@ _decision_maker_generate_messages_check_deps_BehaviorCommand/fast:
 .PHONY : _decision_maker_generate_messages_check_deps_BehaviorCommand/fast
 
 #=============================================================================
+# Target rules for targets named _decision_maker_generate_messages_check_deps_TrafficLightStatus
+
+# Build rule for target.
+_decision_maker_generate_messages_check_deps_TrafficLightStatus: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 _decision_maker_generate_messages_check_deps_TrafficLightStatus
+.PHONY : _decision_maker_generate_messages_check_deps_TrafficLightStatus
+
+# fast build rule for target.
+_decision_maker_generate_messages_check_deps_TrafficLightStatus/fast:
+	$(MAKE) $(MAKESILENT) -f decision_maker/CMakeFiles/_decision_maker_generate_messages_check_deps_TrafficLightStatus.dir/build.make decision_maker/CMakeFiles/_decision_maker_generate_messages_check_deps_TrafficLightStatus.dir/build
+.PHONY : _decision_maker_generate_messages_check_deps_TrafficLightStatus/fast
+
+#=============================================================================
+# Target rules for targets named _decision_maker_generate_messages_check_deps_FrontVehicleStatus
+
+# Build rule for target.
+_decision_maker_generate_messages_check_deps_FrontVehicleStatus: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 _decision_maker_generate_messages_check_deps_FrontVehicleStatus
+.PHONY : _decision_maker_generate_messages_check_deps_FrontVehicleStatus
+
+# fast build rule for target.
+_decision_maker_generate_messages_check_deps_FrontVehicleStatus/fast:
+	$(MAKE) $(MAKESILENT) -f decision_maker/CMakeFiles/_decision_maker_generate_messages_check_deps_FrontVehicleStatus.dir/build.make decision_maker/CMakeFiles/_decision_maker_generate_messages_check_deps_FrontVehicleStatus.dir/build
+.PHONY : _decision_maker_generate_messages_check_deps_FrontVehicleStatus/fast
+
+#=============================================================================
 # Target rules for targets named decision_maker_generate_messages_cpp
 
 # Build rule for target.
@@ -1238,6 +1264,8 @@ help:
 	@echo "... rebuild_cache"
 	@echo "... test"
 	@echo "... _decision_maker_generate_messages_check_deps_BehaviorCommand"
+	@echo "... _decision_maker_generate_messages_check_deps_FrontVehicleStatus"
+	@echo "... _decision_maker_generate_messages_check_deps_TrafficLightStatus"
 	@echo "... _simulation_generate_messages_check_deps_VehicleControl"
 	@echo "... actionlib_generate_messages_cpp"
 	@echo "... actionlib_generate_messages_eus"
