@@ -5,17 +5,24 @@
 #include <tf/tf.h>
 #include <std_msgs/UInt8.h>
 
+#include <planning/trajectory.h>
+#include <planning/trajectoryPoint.h>
+
 class LocalPlanner {
     ros::NodeHandle nh_;
     ros::Subscriber pose_sub_, path_sub_, behavior_sub_;
-    ros::Publisher trajectory_pub_;
+    ros::Publisher trajectory_pub_, path_pub_;
 
     geometry_msgs::PoseStamped current_pose_;
-    geometry_msgs::PoseStamped short_term_goal_;
+    geometry_msgs::PoseStamped short_term_goal_, nearest_;
     nav_msgs::Path global_path_;
     std_msgs::UInt8 behavior_code_;
 
+    planning::trajectory local_trajectory_;
+
     bool path_get_{false}, pose_get_{false}, behavior_get_{false};
+
+    int nearest_idx_{0}, short_term_goal_idx_{0};
 
 public:
     LocalPlanner(){
@@ -23,7 +30,8 @@ public:
         path_sub_ = nh_.subscribe("/global_path", 1, &LocalPlanner::pathCallback, this);
         behavior_sub_ = nh_.subscribe("/behavior_command", 1, &LocalPlanner::behaviorCallback, this);
 
-        trajectory_pub_ = nh_.advertise<nav_msgs::Path>("/local_trajectory", 1);
+        trajectory_pub_ = nh_.advertise<planning::trajectory>("/local_trajectory", 1);
+        path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
     };
 
     void spin(){
@@ -35,6 +43,7 @@ public:
             if(pose_get_ && path_get_ && behavior_get_){
                 selectShortTermGoal();
                 trajectoryPlanner();
+                publishLocalPathFromTrajectory();
             }
             
             rate.sleep();
@@ -59,7 +68,7 @@ private:
 
     void selectShortTermGoal(){
         double yaw = tf::getYaw(current_pose_.pose.orientation);
-        int nearest_idx = 0;
+        nearest_idx_ = 0;
         double min_dist = 1e6;
         
         //find nearest point
@@ -77,36 +86,37 @@ private:
 
             if (dist < min_dist) {
                 min_dist = dist;
-                nearest_idx = i;
+                nearest_idx_ = i;
             }
         }
 
         //select short-term goal
-        double look_ahead = 5; //set local distance 5m
+        double look_ahead = 20; //set local distance 5m
         double dist = 0.0;
-        int short_term_goal_idx = 0;
+        int short_term_goal_idx_ = 0;
 
-        for (size_t i = nearest_idx; i < global_path_.poses.size() -1; ++i){
+        for (size_t i = nearest_idx_; i < global_path_.poses.size() -1; ++i){
             double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
             double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
             double ds = std::sqrt(dx * dx + dy * dy);
 
             dist += ds;
             if(dist >= look_ahead){
-                short_term_goal_idx = i+1;
+                short_term_goal_idx_ = i+1;
                 break;
             }
         }
 
-        short_term_goal_idx = std::min(short_term_goal_idx, static_cast<int>(global_path_.poses.size()));
-        short_term_goal_ = global_path_.poses[short_term_goal_idx];
+        short_term_goal_idx_ = std::min(short_term_goal_idx_, static_cast<int>(global_path_.poses.size()));
+        short_term_goal_ = global_path_.poses[short_term_goal_idx_];
+        nearest_ = global_path_.poses[nearest_idx_];
     };
 
     void trajectoryPlanner(){
         switch(behavior_code_.data){
             case 0: //IDLE
-            
-
+                generate_trajectory_IDLE();
+                break;
             case 1: //STOP
 
 
@@ -117,7 +127,81 @@ private:
 
         }
     }
+
+    void generate_trajectory_IDLE(){
+        const double desired_velocity = 5.0;
+
+        local_trajectory_.header.stamp = ros::Time::now();
+        local_trajectory_.header.frame_id = "world";
+        local_trajectory_.trajectoryPoint.clear();
+
+        double dist = 0.0;
+        double rel_time = 0.0;
+        planning::trajectoryPoint last_point;
+        bool first = true;
+
+        for(int i = nearest_idx_; i <= short_term_goal_idx_; ++i){
+            planning::trajectoryPoint traj_point;
+
+            const auto& p = global_path_.poses[i].pose;
+            traj_point.x = p.position.x;
+            traj_point.y = p.position.y;
+            traj_point.z = p.position.z;
+
+            if (i < global_path_.poses.size() - 1)
+            {
+                const auto& next = global_path_.poses[i + 1].pose;
+                traj_point.yaw = std::atan2(next.position.y - p.position.y, next.position.x - p.position.x);
+            }
+
+            else{
+                traj_point.yaw = tf::getYaw(p.orientation);
+            }
+
+            traj_point.velocity = desired_velocity;
+            traj_point.acceleration = 0.0;
+
+            if (first) {
+                traj_point.relative_time = 0.0;
+                first = false;
+            } else {
+                double ds = std::hypot(traj_point.x - last_point.x, traj_point.y - last_point.y);
+                dist += ds;
+                traj_point.relative_time = dist / desired_velocity;
+            }
+
+            last_point = traj_point;
+            local_trajectory_.trajectoryPoint.push_back(traj_point);
+        }
+
+        trajectory_pub_.publish(local_trajectory_);
+    }
+
+
+    void publishLocalPathFromTrajectory() {
+    nav_msgs::Path local_path;
+    local_path.header = local_trajectory_.header;
+
+        for (const auto& point : local_trajectory_.trajectoryPoint) {
+            geometry_msgs::PoseStamped pose;
+            pose.header = local_path.header;
+            pose.pose.position.x = point.x;
+            pose.pose.position.y = point.y;
+            pose.pose.position.z = point.z;
+
+            tf::Quaternion q;
+            q.setRPY(0, 0, point.yaw);
+            tf::quaternionTFToMsg(q, pose.pose.orientation);
+
+            local_path.poses.push_back(pose);
+        }
+
+    path_pub_.publish(local_path);
+    }
+
 };
+
+
 
 int main(int argc, char** argv){
     ros::init(argc, argv, "local_planner");

@@ -6,11 +6,23 @@ find_package(catkin REQUIRED COMPONENTS
   std_msgs
   geometry_msgs
   nav_msgs
+  message_generation
 )
 
 find_package(YAML-CPP REQUIRED)
 
-catkin_package()
+add_message_files(
+  FILES
+  trajectory.msg
+  trajectoryPoint.msg
+)
+
+generate_messages(
+  DEPENDENCIES
+  std_msgs
+)
+
+catkin_package(CATKIN_DEPENDS message_runtime std_msgs)
 
 include_directories(
   include              
