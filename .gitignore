@@ -1,0 +1,34 @@
+# ROS build folders (large files, should not be committed)
+build/
+devel/
+logs/
+
+# ROS Catkin workspace cache
+.catkin_tools/
+
+# External libraries copied into src that should not be tracked
+src/osqp-eigen/
+src/osqp/
+build/simulation/libsocket-prefix/src/libsocket/
+
+# Simulation-generated cache files
+*.log
+
+# CMake/Make intermediate build files
+CMakeFiles/
+CMakeCache.txt
+Makefile
+cmake_install.cmake
+
+# Temporary/backup files
+*.swp
+*.bak
+*.pyc
+*.pyo
+
+# macOS hidden system files
+*.DS_Store
+
+# VSCode settings
+.vscode/
+
