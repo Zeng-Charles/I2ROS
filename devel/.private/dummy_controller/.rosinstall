@@ -1,0 +1,2 @@
+- setup-file:
+    local-name: /home/cheng/Desktop/ros/ros_project/project/devel/.private/dummy_controller/setup.sh

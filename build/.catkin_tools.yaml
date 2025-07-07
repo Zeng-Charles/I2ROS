@@ -1,0 +1,6 @@
+devel_space: /home/cheng/Desktop/ros/ros_project/project/devel
+install: false
+install_space: /home/cheng/Desktop/ros/ros_project/project/install
+profile: default
+source_space: /home/cheng/Desktop/ros/ros_project/project/src
+workspace: /home/cheng/Desktop/ros/ros_project/project
