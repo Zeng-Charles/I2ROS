@@ -1,0 +1,2 @@
+bool front_vehicle_detected
+float32 distance_to_vehicle

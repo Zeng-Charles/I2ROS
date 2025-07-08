@@ -1,0 +1,1 @@
+/usr/bin/c++ -fPIC  -std=c++11 -Wl,--no-as-needed -shared -Wl,-soname,libtcpstreamreader.so -o /home/jiaweihe/i2ros/devel/lib/libtcpstreamreader.so CMakeFiles/tcpstreamreader.dir/TCPStreamReader.cpp.o   -L/home/jiaweihe/i2ros/devel/lib  -Wl,-rpath,/home/jiaweihe/i2ros/devel/lib -lsocket++ 
