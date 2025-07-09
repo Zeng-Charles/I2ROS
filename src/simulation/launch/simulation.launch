@@ -26,6 +26,6 @@
       <node pkg="simulation" type="recog_node" name="recog_node" output="screen"/>
 
       <!-- launch the visualization -->
-      <!--node pkg="rviz" type="rviz" name="rviz" args="-d $(find simulation)/rviz/visualization.rviz" /-->
+      <node pkg="rviz" type="rviz" name="rviz" args="-d $(find simulation)/rviz/visualization.rviz" />
 
 </launch>
