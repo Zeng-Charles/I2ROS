@@ -7,14 +7,17 @@
 
 class PathLoader {
 
-    ros::NodeHandle nh_;
+    ros::NodeHandle nh_; // global
+    ros::NodeHandle pnh_; // private "~"
+
     ros::Publisher path_pub_;
     nav_msgs::Path path_;
     std::string yaml_file_;
 
 public:
-    PathLoader() {
-        nh_.param<std::string>("yaml_file", yaml_file_, "waypoints.yaml");
+    PathLoader() : pnh_("~") {
+        pnh_.param<std::string>("yaml_file", yaml_file_, "waypoints.yaml");
+        ROS_INFO_STREAM("yaml_file_: " << yaml_file_);
 
         path_pub_ = nh_.advertise<nav_msgs::Path>("/desired_path", 1, true);
 

@@ -48,3 +48,10 @@ target_link_libraries(path_planner
 
 )
 
+## ===========================
+## local_planner
+add_executable(local_planner src/local_planner.cpp src/hybrid_astar.cpp)
+target_link_libraries(local_planner
+  ${catkin_LIBRARIES}
+)
+
