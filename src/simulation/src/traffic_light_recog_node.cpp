@@ -8,11 +8,9 @@
 class TraficLightRecognizer {
 public:
     TraficLightRecognizer() {
-        //image_transport::ImageTransport it(nh_);
+        image_transport::ImageTransport it(nh_);
         trafficLightState_publisher_ = nh_.advertise<std_msgs::String>("/traffic_light/state", 1);
-        ROS_INFO("Image callback triggered");
-        image_subscriber_ = nh_.subscribe("/traffic_light/image", 1, &TraficLightRecognizer::imageCallBack, this);
-
+        image_subscriber_ = it.subscribe("/Unity_ROS_message_Rx/OurCar/Sensors/RGBCameraRight/image_raw", 1, &TraficLightRecognizer::imageCallBack, this);
     }
     
 protected:
@@ -78,8 +76,8 @@ protected:
     }
 private:
     ros::NodeHandle nh_;
-    //image_transport::Subscriber image_subscriber_;
-    ros::Subscriber image_subscriber_;
+    image_transport::Subscriber image_subscriber_;
+    //ros::Subscriber image_subscriber_;
     ros::Publisher trafficLightState_publisher_;
 };
 
