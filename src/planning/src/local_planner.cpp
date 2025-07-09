@@ -1,5 +1,6 @@
 #include <ros/ros.h>
 #include <nav_msgs/Path.h>
+#include <nav_msgs/OccupancyGrid.h>
 #include <geometry_msgs/PoseStamped.h>
 #include <vector>
 #include <tf/tf.h>
@@ -8,9 +9,10 @@
 #include <planning/trajectory.h>
 #include <planning/trajectoryPoint.h>
 
+#include <planning/hybrid_astar.h>
 class LocalPlanner {
     ros::NodeHandle nh_;
-    ros::Subscriber pose_sub_, path_sub_, behavior_sub_;
+    ros::Subscriber pose_sub_, path_sub_, behavior_sub_, costmap_sub_;
     ros::Publisher trajectory_pub_, path_pub_;
 
     geometry_msgs::PoseStamped current_pose_;
@@ -19,8 +21,11 @@ class LocalPlanner {
     std_msgs::UInt8 behavior_code_;
 
     planning::trajectory local_trajectory_;
+    nav_msgs::OccupancyGrid local_costmap_;
 
-    bool path_get_{false}, pose_get_{false}, behavior_get_{false};
+    HybridAStar hybrid_astar_{0.5, 0.5, 2.5, 1.5, 0.5, 0.2, 1.0}; // step, steer, size, weights;
+
+    bool path_get_{false}, pose_get_{false}, behavior_get_{true};
 
     int nearest_idx_{0}, short_term_goal_idx_{0};
 
@@ -29,9 +34,12 @@ public:
         pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &LocalPlanner::poseCallback, this);
         path_sub_ = nh_.subscribe("/global_path", 1, &LocalPlanner::pathCallback, this);
         behavior_sub_ = nh_.subscribe("/behavior_command", 1, &LocalPlanner::behaviorCallback, this);
+        costmap_sub_ = nh_.subscribe("/local_costmap", 1, &LocalPlanner::costmapCallback, this);
 
         trajectory_pub_ = nh_.advertise<planning::trajectory>("/local_trajectory", 1);
         path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
+
+        behavior_code_.data = 0;
     };
 
     void spin(){
@@ -43,7 +51,7 @@ public:
             if(pose_get_ && path_get_ && behavior_get_){
                 selectShortTermGoal();
                 trajectoryPlanner();
-                publishLocalPathFromTrajectory();
+                // publishLocalPathFromTrajectory();
             }
             
             rate.sleep();
@@ -64,6 +72,10 @@ private:
     void behaviorCallback(const std_msgs::UInt8::ConstPtr& msg){
         behavior_code_ = *msg;
         behavior_get_ = true;
+    }
+
+    void costmapCallback(const nav_msgs::OccupancyGrid::ConstPtr& msg){
+        local_costmap_ = *msg;
     }
 
     void selectShortTermGoal(){
@@ -93,7 +105,7 @@ private:
         //select short-term goal
         double look_ahead = 20; //set local distance 5m
         double dist = 0.0;
-        int short_term_goal_idx_ = 0;
+        short_term_goal_idx_ = 0;
 
         for (size_t i = nearest_idx_; i < global_path_.poses.size() -1; ++i){
             double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
@@ -119,17 +131,19 @@ private:
                 break;
             case 1: //STOP
 
-
+                break;
             case 2: //SLOW DOWN
 
-
+                break;
             case 3: //EMERGENCY BRAKE
 
+                break;
         }
     }
 
     void generate_trajectory_IDLE(){
         const double desired_velocity = 5.0;
+        nav_msgs::Path astar_path = hybrid_astar_.plan(current_pose_, short_term_goal_, local_costmap_);
 
         local_trajectory_.header.stamp = ros::Time::now();
         local_trajectory_.header.frame_id = "world";
@@ -140,17 +154,16 @@ private:
         planning::trajectoryPoint last_point;
         bool first = true;
 
-        for(int i = nearest_idx_; i <= short_term_goal_idx_; ++i){
+        for (size_t i = 0; i < astar_path.poses.size(); ++i) {
             planning::trajectoryPoint traj_point;
 
-            const auto& p = global_path_.poses[i].pose;
+            const auto& p = astar_path.poses[i].pose;
             traj_point.x = p.position.x;
             traj_point.y = p.position.y;
             traj_point.z = p.position.z;
 
-            if (i < global_path_.poses.size() - 1)
-            {
-                const auto& next = global_path_.poses[i + 1].pose;
+            if (i < astar_path.poses.size() - 1) {
+                const auto& next = astar_path.poses[i + 1].pose;
                 traj_point.yaw = std::atan2(next.position.y - p.position.y, next.position.x - p.position.x);
             }
 
@@ -175,6 +188,7 @@ private:
         }
 
         trajectory_pub_.publish(local_trajectory_);
+        path_pub_.publish(astar_path);
     }
 
 
