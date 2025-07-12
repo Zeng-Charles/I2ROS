@@ -12,7 +12,7 @@
 #include <planning/hybrid_astar.h>
 class LocalPlanner {
     ros::NodeHandle nh_;
-    ros::Subscriber pose_sub_, path_sub_, behavior_sub_, costmap_sub_;
+    ros::Subscriber pose_sub_, path_sub_, behavior_sub_, costmap_sub_, twist_sub_;;
     ros::Publisher trajectory_pub_, path_pub_;
 
     geometry_msgs::PoseStamped current_pose_;
@@ -28,6 +28,7 @@ class LocalPlanner {
     bool path_get_{false}, pose_get_{false}, behavior_get_{true};
 
     int nearest_idx_{0}, short_term_goal_idx_{0};
+    double current_speed_{0.0};
 
 public:
     LocalPlanner(){
@@ -35,6 +36,7 @@ public:
         path_sub_ = nh_.subscribe("/global_path", 1, &LocalPlanner::pathCallback, this);
         behavior_sub_ = nh_.subscribe("/behavior_command", 1, &LocalPlanner::behaviorCallback, this);
         costmap_sub_ = nh_.subscribe("/projected_map", 1, &LocalPlanner::costmapCallback, this);
+        twist_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, &LocalPlanner::twistCallback, this);
 
         trajectory_pub_ = nh_.advertise<planning::trajectory>("/local_trajectory", 1);
         path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
@@ -51,7 +53,7 @@ public:
             if(pose_get_ && path_get_ && behavior_get_){
                 selectShortTermGoal();
                 trajectoryPlanner();
-                // publishLocalPathFromTrajectory();
+                publishLocalPathFromTrajectory();
             }
             
             rate.sleep();
@@ -76,6 +78,10 @@ private:
 
     void costmapCallback(const nav_msgs::OccupancyGrid::ConstPtr& msg){
         local_costmap_ = *msg;
+    }
+
+    void twistCallback(const geometry_msgs::TwistStamped::ConstPtr& msg) {
+        current_speed_ = std::hypot(msg->twist.linear.x, msg->twist.linear.y);
     }
 
     void selectShortTermGoal(){
@@ -130,7 +136,7 @@ private:
                 generate_trajectory_IDLE();
                 break;
             case 1: //STOP
-
+                generate_trajectory_STOP();
                 break;
             case 2: //SLOW DOWN
 
@@ -143,8 +149,8 @@ private:
 
     void generate_trajectory_IDLE(){
         const double desired_velocity = 5.0;
-        nav_msgs::Path astar_path = hybrid_astar_.plan(current_pose_, short_term_goal_, local_costmap_);
-        astar_path.header.frame_id = "world";
+        // nav_msgs::Path astar_path = hybrid_astar_.plan(current_pose_, short_term_goal_, local_costmap_);
+        // astar_path.header.frame_id = "world";
 
         local_trajectory_.header.stamp = ros::Time::now();
         local_trajectory_.header.frame_id = "world";
@@ -155,16 +161,16 @@ private:
         planning::trajectoryPoint last_point;
         bool first = true;
 
-        for (size_t i = 0; i < astar_path.poses.size(); ++i) {
+        for(int i = nearest_idx_; i <= short_term_goal_idx_; ++i){
             planning::trajectoryPoint traj_point;
 
-            const auto& p = astar_path.poses[i].pose;
+            const auto& p = global_path_.poses[i].pose;
             traj_point.x = p.position.x;
             traj_point.y = p.position.y;
             traj_point.z = p.position.z;
 
-            if (i < astar_path.poses.size() - 1) {
-                const auto& next = astar_path.poses[i + 1].pose;
+            if (i < global_path_.poses.size() - 1){
+                const auto& next = global_path_.poses[i + 1].pose;
                 traj_point.yaw = std::atan2(next.position.y - p.position.y, next.position.x - p.position.x);
             }
 
@@ -189,7 +195,70 @@ private:
         }
 
         trajectory_pub_.publish(local_trajectory_);
-        path_pub_.publish(astar_path);
+        // path_pub_.publish(astar_path);
+    }
+
+    void generate_trajectory_STOP() {
+        const double stop_distance = 5.0;   // 在5米内停止
+        const double max_velocity = std::min(0.1, current_speed_);    // 初始速度
+
+        if (global_path_.poses.empty()) {
+            ROS_WARN("Global path is empty, cannot generate STOP trajectory.");
+            return;
+        }
+
+        local_trajectory_.header.stamp = ros::Time::now();
+        local_trajectory_.header.frame_id = "world";
+        local_trajectory_.trajectoryPoint.clear();
+
+        planning::trajectoryPoint last_point;
+        double accumulated_dist = 0.0;
+        bool first = true;
+
+        for (int i = nearest_idx_; i < static_cast<int>(global_path_.poses.size()) - 1; ++i) {
+            const auto& pose = global_path_.poses[i].pose;
+            const auto& next_pose = global_path_.poses[i + 1].pose;
+
+            planning::trajectoryPoint traj_point;
+            traj_point.x = pose.position.x;
+            traj_point.y = pose.position.y;
+            traj_point.z = pose.position.z;
+            traj_point.yaw = std::atan2(next_pose.position.y - pose.position.y,
+                                        next_pose.position.x - pose.position.x);
+
+            double segment_dist = std::hypot(next_pose.position.x - pose.position.x,
+                                            next_pose.position.y - pose.position.y);
+
+            accumulated_dist += segment_dist;
+
+            // 若已超出停止距离，终止
+            if (accumulated_dist > stop_distance) {
+                break;
+            }
+
+            // 根据已行驶距离计算速度：线性减速
+            double ratio = std::max(0.0, 1.0 - accumulated_dist / stop_distance);
+            traj_point.velocity = ratio * max_velocity;
+            traj_point.acceleration = 0.0;
+
+            if (first) {
+                traj_point.relative_time = 0.0;
+                first = false;
+            } else {
+                double ds = std::hypot(traj_point.x - last_point.x, traj_point.y - last_point.y);
+                traj_point.relative_time = local_trajectory_.trajectoryPoint.back().relative_time + ds / max_velocity;
+            }
+
+            last_point = traj_point;
+            local_trajectory_.trajectoryPoint.push_back(traj_point);
+        }
+
+        if (local_trajectory_.trajectoryPoint.empty()) {
+            ROS_WARN("STOP trajectory is empty.");
+            return;
+        }
+
+        trajectory_pub_.publish(local_trajectory_);
     }
 
 
