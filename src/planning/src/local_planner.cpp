@@ -34,7 +34,7 @@ public:
         pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &LocalPlanner::poseCallback, this);
         path_sub_ = nh_.subscribe("/global_path", 1, &LocalPlanner::pathCallback, this);
         behavior_sub_ = nh_.subscribe("/behavior_command", 1, &LocalPlanner::behaviorCallback, this);
-        costmap_sub_ = nh_.subscribe("/local_costmap", 1, &LocalPlanner::costmapCallback, this);
+        costmap_sub_ = nh_.subscribe("/projected_map", 1, &LocalPlanner::costmapCallback, this);
 
         trajectory_pub_ = nh_.advertise<planning::trajectory>("/local_trajectory", 1);
         path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
@@ -144,6 +144,7 @@ private:
     void generate_trajectory_IDLE(){
         const double desired_velocity = 5.0;
         nav_msgs::Path astar_path = hybrid_astar_.plan(current_pose_, short_term_goal_, local_costmap_);
+        astar_path.header.frame_id = "world";
 
         local_trajectory_.header.stamp = ros::Time::now();
         local_trajectory_.header.frame_id = "world";

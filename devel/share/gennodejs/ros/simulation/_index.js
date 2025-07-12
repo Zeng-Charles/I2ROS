@@ -1,6 +1,1 @@
-
-"use strict";
-
-module.exports = {
-  msg: require('./msg/_index.js'),
-};
+/home/charles/team12/devel/.private/simulation/share/gennodejs/ros/simulation/_index.js

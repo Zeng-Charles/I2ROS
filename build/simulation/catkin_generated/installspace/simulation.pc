@@ -1,4 +1,4 @@
-prefix=/home/jiaweihe/i2ros/install
+prefix=/home/charles/team12/install
 
 Name: simulation
 Description: Description of simulation

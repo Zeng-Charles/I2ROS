@@ -1,15 +1,18 @@
-
-# Consider dependencies only in project.
-set(CMAKE_DEPENDS_IN_PROJECT_ONLY OFF)
-
 # The set of languages for which implicit dependencies are needed:
 set(CMAKE_DEPENDS_LANGUAGES
+  "C"
   )
+# The set of files for implicit dependencies of each language:
+set(CMAKE_DEPENDS_CHECK_C
+  "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/C/inet/libinetsocket.c" "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket-build/C/CMakeFiles/socket_o.dir/inet/libinetsocket.c.o"
+  "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/C/unix/libunixsocket.c" "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket-build/C/CMakeFiles/socket_o.dir/unix/libunixsocket.c.o"
+  )
+set(CMAKE_C_COMPILER_ID "GNU")
 
-# The set of dependency files which are needed:
-set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/C/inet/libinetsocket.c" "C/CMakeFiles/socket_o.dir/inet/libinetsocket.c.o" "gcc" "C/CMakeFiles/socket_o.dir/inet/libinetsocket.c.o.d"
-  "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/C/unix/libunixsocket.c" "C/CMakeFiles/socket_o.dir/unix/libunixsocket.c.o" "gcc" "C/CMakeFiles/socket_o.dir/unix/libunixsocket.c.o.d"
+# The include file search paths:
+set(CMAKE_C_TARGET_INCLUDE_PATH
+  "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers"
+  "headers"
   )
 
 # Targets to which this target links.

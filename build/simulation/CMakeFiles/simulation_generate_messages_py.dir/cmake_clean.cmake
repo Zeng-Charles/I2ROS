@@ -1,6 +1,6 @@
 file(REMOVE_RECURSE
-  "/home/jiaweihe/i2ros/devel/lib/python3.8/site-packages/simulation/msg/_VehicleControl.py"
-  "/home/jiaweihe/i2ros/devel/lib/python3.8/site-packages/simulation/msg/__init__.py"
+  "/home/charles/team12/devel/.private/simulation/lib/python3/dist-packages/simulation/msg/_VehicleControl.py"
+  "/home/charles/team12/devel/.private/simulation/lib/python3/dist-packages/simulation/msg/__init__.py"
   "CMakeFiles/simulation_generate_messages_py"
 )
 

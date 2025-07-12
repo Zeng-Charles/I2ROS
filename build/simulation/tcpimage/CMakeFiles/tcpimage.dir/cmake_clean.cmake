@@ -1,8 +1,7 @@
 file(REMOVE_RECURSE
-  "/home/jiaweihe/i2ros/devel/lib/libtcpimage.pdb"
-  "/home/jiaweihe/i2ros/devel/lib/libtcpimage.so"
+  "/home/charles/team12/devel/.private/simulation/lib/libtcpimage.pdb"
+  "/home/charles/team12/devel/.private/simulation/lib/libtcpimage.so"
   "CMakeFiles/tcpimage.dir/TCPImageServer.cpp.o"
-  "CMakeFiles/tcpimage.dir/TCPImageServer.cpp.o.d"
 )
 
 # Per-language clean rules from dependency scanning.

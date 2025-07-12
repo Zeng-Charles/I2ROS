@@ -1,8 +1,8 @@
-# Install script for directory: /home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers
+# Install script for directory: /home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
-  set(CMAKE_INSTALL_PREFIX "/home/jiaweihe/i2ros/devel")
+  set(CMAKE_INSTALL_PREFIX "/home/charles/team12/devel/.private/simulation")
 endif()
 string(REGEX REPLACE "/$" "" CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
 
@@ -37,35 +37,30 @@ if(NOT DEFINED CMAKE_CROSSCOMPILING)
   set(CMAKE_CROSSCOMPILING "FALSE")
 endif()
 
-# Set default install directory permissions.
-if(NOT DEFINED CMAKE_OBJDUMP)
-  set(CMAKE_OBJDUMP "/usr/bin/objdump")
-endif()
-
 if("x${CMAKE_INSTALL_COMPONENT}x" STREQUAL "xUnspecifiedx" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/include/libsocket" TYPE FILE FILES
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./unixdgram.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./exception.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./inetclientdgram.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./libinetsocket.h"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./unixserverstream.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./dgramclient.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./streamclient.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./inetserverstream.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./unixclientdgram.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./socket.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./inetbase.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./inetserverdgram.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./unixclientstream.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./libunixsocket.h"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./select.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./inetclientstream.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./unixbase.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./unixserverdgram.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./inetdgram.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./dgramoverstream.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./framing.hpp"
-    "/home/jiaweihe/i2ros/build/simulation/libsocket-prefix/src/libsocket/headers/./epoll.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./unixdgram.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./exception.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./inetclientdgram.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./libinetsocket.h"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./unixserverstream.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./dgramclient.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./streamclient.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./inetserverstream.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./unixclientdgram.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./socket.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./inetbase.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./inetserverdgram.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./unixclientstream.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./libunixsocket.h"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./select.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./inetclientstream.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./unixbase.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./unixserverdgram.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./inetdgram.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./dgramoverstream.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./framing.hpp"
+    "/home/charles/team12/build/simulation/libsocket-prefix/src/libsocket/headers/./epoll.hpp"
     )
 endif()
 

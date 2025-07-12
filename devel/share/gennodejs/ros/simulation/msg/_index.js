@@ -1,8 +1,1 @@
-
-"use strict";
-
-let VehicleControl = require('./VehicleControl.js');
-
-module.exports = {
-  VehicleControl: VehicleControl,
-};
+/home/charles/team12/devel/.private/simulation/share/gennodejs/ros/simulation/msg/_index.js

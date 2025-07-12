@@ -1,10 +1,1 @@
-(cl:in-package simulation-msg)
-(cl:export '(THROTTLE-VAL
-          THROTTLE
-          STEERING-VAL
-          STEERING
-          BRAKE-VAL
-          BRAKE
-          RESERVED-VAL
-          RESERVED
-))
+/home/charles/team12/devel/.private/simulation/share/common-lisp/ros/simulation/msg/_package_VehicleControl.lisp

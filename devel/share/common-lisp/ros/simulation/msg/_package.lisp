@@ -1,7 +1,1 @@
-(cl:defpackage simulation-msg
-  (:use )
-  (:export
-   "<VEHICLECONTROL>"
-   "VEHICLECONTROL"
-  ))
-
+/home/charles/team12/devel/.private/simulation/share/common-lisp/ros/simulation/msg/_package.lisp

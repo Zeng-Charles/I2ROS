@@ -1,5 +1,5 @@
 file(REMOVE_RECURSE
-  "/home/jiaweihe/i2ros/devel/share/gennodejs/ros/simulation/msg/VehicleControl.js"
+  "/home/charles/team12/devel/.private/simulation/share/gennodejs/ros/simulation/msg/VehicleControl.js"
   "CMakeFiles/simulation_generate_messages_nodejs"
 )
 

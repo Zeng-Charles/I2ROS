@@ -1,6 +1,6 @@
 file(REMOVE_RECURSE
-  "/home/jiaweihe/i2ros/devel/share/roseus/ros/simulation/manifest.l"
-  "/home/jiaweihe/i2ros/devel/share/roseus/ros/simulation/msg/VehicleControl.l"
+  "/home/charles/team12/devel/.private/simulation/share/roseus/ros/simulation/manifest.l"
+  "/home/charles/team12/devel/.private/simulation/share/roseus/ros/simulation/msg/VehicleControl.l"
   "CMakeFiles/simulation_generate_messages_eus"
 )
 

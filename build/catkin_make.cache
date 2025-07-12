@@ -1,2 +1,0 @@
-decision_maker:dummy_controller:simulation
--DCATKIN_DEVEL_PREFIX=/home/jiaweihe/i2ros/devel -DCMAKE_INSTALL_PREFIX=/home/jiaweihe/i2ros/install -G Unix Makefiles
