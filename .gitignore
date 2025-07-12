@@ -5,6 +5,7 @@ install/
 log/
 logs/
 *.log
+*.pyc
 
 # === ROS workspace files ===
 *.swp
