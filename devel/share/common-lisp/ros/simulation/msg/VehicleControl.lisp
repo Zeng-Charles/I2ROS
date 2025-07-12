@@ -1,1 +1,0 @@
-/home/charles/team12/devel/.private/simulation/share/common-lisp/ros/simulation/msg/VehicleControl.lisp

@@ -1,1 +1,0 @@
-/home/charles/team12/devel/.private/simulation/share/gennodejs/ros/simulation/msg/VehicleControl.js
