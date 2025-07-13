@@ -60,13 +60,17 @@ int main(int argc, char **argv)
 
         if (test_mode) {
             Eigen::VectorXd x0(4);
-            x0 << -1.5, 2.0, 0.0, -0.8;
+            x0 << 0.0, 0.0, 1.0, 0.0;
 
             std::vector<Eigen::VectorXd> ref_traj;
             int N = 10;
             for (int i = 0; i < N; ++i) {
                 Eigen::VectorXd ref(4);
-                ref << i * 0.5, 0.0, 1.0, 0.0;
+                ref << 0.5 * i, 0.0, 1.0, 0.0;
+                /*ref(0) = i * 0.5;
+                ref(1) = 0.0;
+                ref(2) = 1.0;
+                ref(3) = 0.0; */
                 ref_traj.push_back(ref);
             }
             

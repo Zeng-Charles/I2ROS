@@ -12,13 +12,13 @@ public:
                           const std::vector<Eigen::VectorXd>& ref_traj);
 
 private:
-    int N_;
-    double dt_;
-    double L_;
-    int nx_, nu_;
+    int N_;       // Prediction horizon
+    double dt_;   // Timestep
+    double L_;    // Vehicle wheelbase
+    int nx_, nu_; // State and control dimension
 
-    Eigen::MatrixXd A_, B_;
-    Eigen::MatrixXd Q_, R_;
+    Eigen::MatrixXd A_, B_;     // Discrete-time system matrices
+    Eigen::MatrixXd Q_, R_;     // Cost matrices
 
     OsqpEigen::Solver solver_;
     Eigen::SparseMatrix<double> hessian_;
