@@ -62,3 +62,7 @@ build/simulation/libsocket-prefix/src/libsocket/
 !.gitignore
 
 *.pdf
+
+# === Prevent dummy and pid controller sources from being pushed ===
+src/dummy_controller/src/dummy_controller_node.cpp
+src/dummy_controller/src/pid_controller_node.cpp

@@ -15,6 +15,9 @@ uint8_t behavior_code = 0; //idle
 bool pose_received = false;
 bool path_received = false;
 
+Eigen::Vector2d last_control(0.0, 0.0); // fallback control
+const double alpha = 0.8; // smoothing factor
+
 // Callback function
 void pathCallback(const nav_msgs::Path::ConstPtr& msg) {
     current_path = *msg;
@@ -37,6 +40,16 @@ int main(int argc, char **argv)
 {
     ros::init(argc, argv, "mpc_controller_node");
     ros::NodeHandle nh;
+    ros::NodeHandle pnh("~");
+
+    // === Load MPC Parameters from rosparam ===
+    int N;
+    double dt;
+    std::vector<double> Q_vec, R_vec;
+    pnh.param("N", N, 10);
+    pnh.param("dt", dt, 0.05);
+    pnh.getParam("/mpc/Q", Q_vec);
+    pnh.getParam("/mpc/R", R_vec);
 
     // Subscribe topic
     ros::Subscriber path_sub = nh.subscribe("/local_replanned_path", 1, pathCallback);
@@ -45,17 +58,19 @@ int main(int argc, char **argv)
 
     // Publish control commands
     ros::Publisher cmd_pub = nh.advertise<simulation::VehicleControl>("/command_vel", 1);
+    ros::Publisher path_pub = nh.advertise<nav_msgs::Path>("/mpc_ref_traj", 1);
 
     // Add this line to create your controller
-    MPCController mpc;
+    // MPCController mpc;
     ros::Rate rate(20); // Control f: 20Hz
 
-    bool test_mode = true; //////////////////////////////////////////////////////////////////////// TEST CODE(if test ended, = false)
+    //bool test_mode = true; //////////////////////////////////////////////////////////////////////// TEST CODE(if test ended, = false)
 
     while (ros::ok())
     {
         simulation::VehicleControl cmd;
         
+/*
         //////////////////////////=======TEST CODE=======///////
 
         if (test_mode) {
@@ -67,18 +82,14 @@ int main(int argc, char **argv)
             for (int i = 0; i < N; ++i) {
                 Eigen::VectorXd ref(4);
                 ref << 0.5 * i, 0.0, 1.0, 0.0;
-                /*ref(0) = i * 0.5;
-                ref(1) = 0.0;
-                ref(2) = 1.0;
-                ref(3) = 0.0; */
-                ref_traj.push_back(ref);
+                //ref(0) = i * 0.5;
+                //ref(1) = 0.0;
+                //ref(2) = 1.0;
+                //ref(3) = 0.0; 
+                //ref_traj.push_back(ref);
             }
             
-            /*for (int i = 0; i < mpc.getPredictionHorizon(); ++i) {
-                Eigen::VectorXd ref(4);
-                ref << i * 0.5, 0.0, 1.0, 0.0;
-                ref_traj.push_back(ref);
-            }*/
+          
 
             Eigen::Vector2d control = mpc.solve(x0, ref_traj);
             double steer = control(0);
@@ -148,9 +159,11 @@ int main(int argc, char **argv)
 
         //////////////////////////=======TEST CODE END=======///////
 
-        /*
+*/
+
+        
         if (pose_received && path_received && current_path.poses.size() > 5) {
-            // 1. x0
+            // === Construct current state vector x0 ===
             double x = current_pose.pose.position.x;
             double y = current_pose.pose.position.y;
             double yaw = tf::getYaw(current_pose.pose.orientation);
@@ -159,7 +172,7 @@ int main(int argc, char **argv)
             Eigen::VectorXd x0(4);
             x0 << x, y, v, yaw;
 
-            // 2. ref_traj
+            // === Find closest path point ===
             int closest_idx = 0;
             double min_dist = 1e9;
             for (int i = 0; i < current_path.poses.size(); ++i) {
@@ -172,8 +185,13 @@ int main(int argc, char **argv)
                 }
             }
 
+            // === Build reference trajectory ===
             std::vector<Eigen::VectorXd> ref_traj;
-            int N = mpc.getPredictionHorizon();
+            nav_msgs::Path ref_path;
+            ref_path.header.stamp = ros::Time::now();
+            ref_path.header.frame_id = "map";
+            // int N = mpc.getPredictionHorizon();
+
             for (int i = 0; i < N; ++i) {
                 int idx = std::min(closest_idx + i, (int)current_path.poses.size() - 1);
                 const auto& pose = current_path.poses[idx].pose;
@@ -185,13 +203,31 @@ int main(int argc, char **argv)
                 Eigen::VectorXd ref(4);
                 ref << rx, ry, rv, ryaw;
                 ref_traj.push_back(ref);
+
+                geometry_msgs::PoseStamped vis;
+                vis.pose.position.x = rx;
+                vis.pose.position.y = ry;
+                vis.pose.orientation = tf::createQuaternionMsgFromYaw(ryaw);
+                ref_path.poses.push_back(vis);
             }
 
-            auto [steer, accel] = mpc.solve(x0, ref_traj);
+            // === Solve MPC ===
+            Eigen::Vector2d control = mpc.solve(x0, ref_traj);
+            if (control.isZero(0)) {
+                ROS_WARN("[MPC] Invalid control output, using previous");
+                control = last_control;
+            }
+            control = alpha * last_control + (1 - alpha) * control;
+            last_control = control;
+
+            double steer = control(0);
+            double accel = control(1);
 
             cmd.Steering = steer;
             cmd.Throttle = std::max(0.0, accel);
             cmd.Brake = std::max(0.0, -accel);
+
+            path_pub.publish(ref_path);
         } else {
             // fallback
             if (behavior_code == 3) {
@@ -205,9 +241,9 @@ int main(int argc, char **argv)
             }
         }
 
-        */
+        
 
-        //cmd_pub.publish(cmd);
+        cmd_pub.publish(cmd);
         ros::spinOnce();
         rate.sleep();
     }
