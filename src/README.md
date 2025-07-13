@@ -1,3 +1,4 @@
+
 # Decision Maker - ROS Node
 
 This ROS node implements a basic decision-making module for an autonomous vehicle. It determines the appropriate behavior state (such as STOP, DRIVE, etc.) based on the status of a traffic light and the distance to a front vehicle.
@@ -57,13 +58,14 @@ float32 distance_to_vehicle
 
 1. Launch the decision node:
 
-```bash
-roslaunch decision_maker decision_maker.launch
-```
 
-2. Run the test publishers (in separate terminals):
 
+
+## Running Instructions
+
+### Step 1: Build the workspace
 ```bash
+<<<<<<< HEAD
 rosrun decision_maker test_front_vehicle.py
 rosrun decision_maker test_light_publisher.py
 ```
@@ -80,3 +82,15 @@ Make sure to build the workspace with message generation:
 catkin_make
 source devel/setup.bash
 ```
+
+cd ~/catkin_ws
+catkin build
+source devel/setup.bash
+```
+
+### Step 2: Start ROS master
+```bash
+roscore
+```
+
+

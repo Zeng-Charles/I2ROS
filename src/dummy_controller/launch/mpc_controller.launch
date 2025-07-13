@@ -1,0 +1,12 @@
+<launch>
+  <!-- Load MPC controller parameters from YAML -->
+  <rosparam file="$(find dummy_controller)/config/mpc_params.yaml" command="load" />
+
+  <!-- Launch the MPC controller node -->
+  <node name="mpc_controller_node" pkg="dummy_controller" type="mpc_controller_node" output="screen">
+    <!-- Optional inline parameters -->
+    <param name="N" value="10" />
+    <param name="dt" value="0.05" />
+  </node>
+</launch>
+
