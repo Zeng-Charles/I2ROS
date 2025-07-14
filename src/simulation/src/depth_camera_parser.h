@@ -44,8 +44,14 @@ protected:
     }
   }
 
-  void PoseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) override {
-      ParseCoordSysDepth(msg);
+  void ParseState(const UnityHeader& header) override {
+    //ROS_INFO("dep-seg header.name = %s", header.name.c_str());
+    if (header.name=="OurCar/Sensors/DepthCamera") {
+      pose_subscribers_[header.name]= nh_.subscribe("OurCar/CoM/pose", 10, &DepthCameraParser::ParseCoordSysDepth, this);
+      //ROS_INFO("depth reached");
+    } else {
+      ROS_INFO("something goes wrong with the header name in depth-seg part");
+    }
   }
 
   void ParseCoordSysDepth(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
@@ -70,10 +76,5 @@ protected:
     tf->transform.rotation.w = q_final.w();
 
     tf_broadcaster.sendTransform(*tf);
-
-    geometry_msgs::TransformStamped::Ptr tf_seg = tf;
-    tf_seg->child_frame_id = "OOurCar/Sensors/SegCamera";
-
-    tf_broadcaster.sendTransform(*tf_seg);
   }
 };

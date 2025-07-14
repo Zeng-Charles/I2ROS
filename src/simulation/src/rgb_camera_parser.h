@@ -102,14 +102,23 @@ protected:
     return image_server_->GetImage();
   }
 
-  void ParseState(const UnityHeader& header){
-    pose_subscribers_[header.name]= nh_.subscribe("OurCar/CoM/pose", 10, &RGBCameraParser::PoseCallback, this);
-    twist_subscribers_[header.name] = nh_.subscribe("OurCar/CoM/twist", 10, &RGBCameraParser::TwistCallback, this);
-  }
-
-  virtual void PoseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg){
-    ParseCoordSysRGBLeft(msg);
-    ParseCoordSysRGBRight(msg);
+  virtual void ParseState(const UnityHeader& header){
+    //ROS_INFO("rgb header.name = %s", header.name.c_str());
+    if (header.name=="OurCar/Sensors/RGBCameraLeft") {
+      pose_subscribers_[header.name] = nh_.subscribe("OurCar/CoM/pose", 10, &RGBCameraParser::ParseCoordSysRGBLeft, this);
+      //ROS_INFO("rgb left reached");
+    }
+    else if (header.name=="OurCar/Sensors/RGBCameraRight") {
+      pose_subscribers_[header.name] = nh_.subscribe("OurCar/CoM/pose", 10, &RGBCameraParser::ParseCoordSysRGBRight, this);
+      //ROS_INFO("rgb right reached");
+    }
+    else if (header.name=="OurCar/Sensors/SemanticCamera"){
+      pose_subscribers_[header.name]= nh_.subscribe("OurCar/CoM/pose", 10, &RGBCameraParser::ParseCoordSysSeg, this);
+      //ROS_INFO("seg reached");
+    }
+    else {
+      ROS_INFO("something goes wrong with the header name in rgb part");
+    }
   }
 
   virtual void TwistCallback(const geometry_msgs::TwistStamped::ConstPtr& msg){
@@ -119,52 +128,77 @@ protected:
 
   void ParseCoordSysRGBLeft(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
 
-  geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
-  tf->header.stamp = pose_msg->header.stamp;
-  tf->header.frame_id = "OurCar/CoM";
-  tf->child_frame_id = "OurCar/Sensors/RGBCameraLeft";
+    geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
+    tf->header.stamp = pose_msg->header.stamp;
+    tf->header.frame_id = "OurCar/CoM";
+    tf->child_frame_id = "OurCar/Sensors/RGBCameraLeft";
 
-  tf->transform.translation.x = 0.82;
-  tf->transform.translation.y = -0.2;
-  tf->transform.translation.z = 0.56;
+    tf->transform.translation.x = 0.82;
+    tf->transform.translation.y = -0.2;
+    tf->transform.translation.z = 0.56;
 
-  tf2::Quaternion q_yaw, q_pitch, q_final;
-  q_pitch.setRPY(0, M_PI/2, 0);
-  q_yaw.setRPY(0, 0, -M_PI/2);
-  q_final = q_pitch * q_yaw;
-  q_final.normalize();
+    tf2::Quaternion q_yaw, q_pitch, q_final;
+    q_pitch.setRPY(0, M_PI/2, 0);
+    q_yaw.setRPY(0, 0, -M_PI/2);
+    q_final = q_pitch * q_yaw;
+    q_final.normalize();
 
-  tf->transform.rotation.x = q_final.x();
-  tf->transform.rotation.y = q_final.y();
-  tf->transform.rotation.z = q_final.z();
-  tf->transform.rotation.w = q_final.w();
+    tf->transform.rotation.x = q_final.x();
+    tf->transform.rotation.y = q_final.y();
+    tf->transform.rotation.z = q_final.z();
+    tf->transform.rotation.w = q_final.w();
 
-  tf_broadcaster.sendTransform(*tf);
+    tf_broadcaster.sendTransform(*tf);
   }
 
   void ParseCoordSysRGBRight(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
 
-  geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
-  tf->header.stamp = pose_msg->header.stamp;
-  tf->header.frame_id = "OurCar/CoM";
-  tf->child_frame_id = "OurCar/Sensors/RGBCameraRight";
+    geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
+    tf->header.stamp = pose_msg->header.stamp;
+    tf->header.frame_id = "OurCar/CoM";
+    tf->child_frame_id = "OurCar/Sensors/RGBCameraRight";
 
-  tf->transform.translation.x = 0.82;
-  tf->transform.translation.y = 0.2;
-  tf->transform.translation.z = 0.56;
+    tf->transform.translation.x = 0.82;
+    tf->transform.translation.y = 0.2;
+    tf->transform.translation.z = 0.56;
 
-  tf2::Quaternion q_yaw, q_pitch, q_final;
-  q_pitch.setRPY(0, M_PI/2, 0);
-  q_yaw.setRPY(0, 0, -M_PI/2);
-  q_final = q_pitch * q_yaw;
-  q_final.normalize();
+    tf2::Quaternion q_yaw, q_pitch, q_final;
+    q_pitch.setRPY(0, M_PI/2, 0);
+    q_yaw.setRPY(0, 0, -M_PI/2);
+    q_final = q_pitch * q_yaw;
+    q_final.normalize();
 
-  tf->transform.rotation.x = q_final.x();
-  tf->transform.rotation.y = q_final.y();
-  tf->transform.rotation.z = q_final.z();
-  tf->transform.rotation.w = q_final.w();
+    tf->transform.rotation.x = q_final.x();
+    tf->transform.rotation.y = q_final.y();
+    tf->transform.rotation.z = q_final.z();
+    tf->transform.rotation.w = q_final.w();
 
-  tf_broadcaster.sendTransform(*tf);
+    tf_broadcaster.sendTransform(*tf);
+  }
+
+  void ParseCoordSysSeg(const geometry_msgs::PoseStamped::ConstPtr& pose_msg) {
+
+    geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
+    tf->header.stamp = pose_msg->header.stamp;
+    tf->header.frame_id = "OurCar/CoM";
+    tf->child_frame_id = "OurCar/Sensors/SegCamera";
+
+    tf->transform.translation.x = 0.82;
+    tf->transform.translation.y = 0.0;
+    tf->transform.translation.z = 0.56;
+
+    tf2::Quaternion q_yaw, q_pitch, q_final;
+    q_pitch.setRPY(0, M_PI/2, 0);
+    q_yaw.setRPY(0, 0, -M_PI/2);
+    q_final = q_pitch * q_yaw;
+    q_final.normalize();
+
+    tf->transform.rotation.x = q_final.x();
+    tf->transform.rotation.y = q_final.y();
+    tf->transform.rotation.z = q_final.z();
+    tf->transform.rotation.w = q_final.w();
+
+    tf_broadcaster.sendTransform(*tf);
   }
 
   std::unique_ptr<TCPImageServer> image_server_;
@@ -175,8 +209,10 @@ private:
   bool monochrome_;
   std::unordered_map<std::string, ros::Publisher> image_publishers_;
   std::unordered_map<std::string, ros::Publisher> info_publishers_;
-  ros::NodeHandle nh_;
 
+
+protected:
+  ros::NodeHandle nh_;
   std::unordered_map<std::string, ros::Subscriber> pose_subscribers_;
   std::unordered_map<std::string, ros::Subscriber> twist_subscribers_;
 };
