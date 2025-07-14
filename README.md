@@ -8,7 +8,7 @@ This part contains three tasks:
 
 To run the project, we need to install some dependencies(Ubuntu 20.04 Recommended)
 ```bash
-sudo apt install liboctomap-dev ros-noetic-octomap-msgs ros-noetic-octomap
+sudo apt install liboctomap-dev ros-noetic-octomap-msgs ros-noetic-octomap ros-noetic-octomap-server ros-noetic-octomap-rviz-plugins
 ```
 
 The maintenance for some software packages has expired, so I just clone the source code into /src folder 

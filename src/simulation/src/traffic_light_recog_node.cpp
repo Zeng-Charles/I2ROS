@@ -8,11 +8,10 @@
 class TraficLightRecognizer {
 public:
     TraficLightRecognizer() {
-        //image_transport::ImageTransport it(nh_);
+        image_transport::ImageTransport it(nh_);
         trafficLightState_publisher_ = nh_.advertise<std_msgs::String>("/traffic_light/state", 1);
-        ROS_INFO("Image callback triggered");
-        image_subscriber_ = nh_.subscribe("/traffic_light/image", 1, &TraficLightRecognizer::imageCallBack, this);
-
+        image_publishers_ = it.advertise("/processed_image", 1);
+        image_subscriber_ = it.subscribe("/Unity_ROS_message_Rx/OurCar/Sensors/RGBCameraRight/image_raw", 1, &TraficLightRecognizer::imageCallBack, this);
     }
     
 protected:
@@ -56,6 +55,7 @@ protected:
 
         ROS_INFO_STREAM("Publishing light state: " << state_msg.data);
         trafficLightState_publisher_.publish(state_msg);
+        image_publishers_.publish(cv_bridge::CvImage(std_msgs::Header(), "bgr8", cv_ptr->image).toImageMsg());
     }
 
     void detectAndMarkCircles(cv::Mat& mask, cv::Mat& frame, const std::string& label, const cv::Scalar& color, int& total_count) {
@@ -78,9 +78,10 @@ protected:
     }
 private:
     ros::NodeHandle nh_;
-    //image_transport::Subscriber image_subscriber_;
-    ros::Subscriber image_subscriber_;
+    image_transport::Subscriber image_subscriber_;
+    //ros::Subscriber image_subscriber_;
     ros::Publisher trafficLightState_publisher_;
+    image_transport::Publisher image_publishers_;
 };
 
 int main(int argc, char **argv) {

@@ -14,8 +14,16 @@
             <remap from="points" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
       </node>
 
+      <node pkg="octomap_server" type="octomap_server_node" name="octomap_server" output="screen">
+            <param name="frame_id" value="world"/>
+            <param name="resolution" value="0.1"/>
+            <remap from="cloud_in" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
+            <remap from="projected_map" to="/perception/octomap/projected_map"/>
+            <param name="publish_octomap_full" value="true"/>
+            <param name="publish_2d_map" value="true"/>
+            <param name="latch" value="true"/>
+      </node>
 
-      <node pkg="simulation" type="octomap_node" name="octomap_node" output="screen"/>
       <node pkg="simulation" type="recog_node" name="recog_node" output="screen"/>
 
       <!-- launch the visualization -->
