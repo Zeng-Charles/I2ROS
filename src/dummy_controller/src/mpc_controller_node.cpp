@@ -51,6 +51,9 @@ int main(int argc, char **argv)
     pnh.getParam("/mpc/Q", Q_vec);
     pnh.getParam("/mpc/R", R_vec);
 
+    MPCController mpc(N, dt, 2.5);
+    mpc.setWeights(Q_vec, R_vec);
+
     // Subscribe topic
     ros::Subscriber path_sub = nh.subscribe("/local_replanned_path", 1, pathCallback);
     ros::Subscriber pose_sub = nh.subscribe("/ins/pose", 1, poseCallback);
