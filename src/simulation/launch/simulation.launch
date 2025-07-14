@@ -18,6 +18,7 @@
             <param name="frame_id" value="world"/>
             <param name="resolution" value="0.1"/>
             <remap from="cloud_in" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
+            <remap from="projected_map" to="/perception/octomap/projected_map"/>
             <param name="publish_octomap_full" value="true"/>
             <param name="publish_2d_map" value="true"/>
             <param name="latch" value="true"/>
