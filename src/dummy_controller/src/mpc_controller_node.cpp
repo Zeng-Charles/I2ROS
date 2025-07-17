@@ -24,11 +24,13 @@ Eigen::Vector2d last_control(0.0, 0.0); // fallback control
 const double alpha = 0.8; // smoothing factor
 
 // Callback function
+/*
 void pathCallback(const nav_msgs::Path::ConstPtr& msg) {
     current_path = *msg;
     path_received = true;
     ROS_INFO("[MPC] Path received with %lu poses", current_path.poses.size());
 }
+*/
 
 void poseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) {
     current_pose = *msg;
