@@ -1,15 +1,20 @@
 #include <ros/ros.h>
 #include <geometry_msgs/PoseStamped.h>
-#include <nav_msgs/Path.h>
 #include <std_msgs/UInt8.h>
 #include <simulation/VehicleControl.h>
-#include "dummy_controller/mpc_controller.h"
+#include <nav_msgs/Path.h>
 #include <tf/tf.h>
 
+#include <planning/trajectory.h>         // 新轨迹消息
+#include <planning/trajectoryPoint.h>
+
+#include "dummy_controller/mpc_controller.h"
 
 // Global variables
-nav_msgs::Path current_path;
+// nav_msgs::Path current_path;
 geometry_msgs::PoseStamped current_pose;
+planning::trajectory latest_trajectory;
+
 uint8_t behavior_code = 0; //idle
 
 bool pose_received = false;
@@ -36,6 +41,12 @@ void behaviorCallback(const std_msgs::UInt8::ConstPtr& msg) {
     ROS_INFO("[MPC] Behavior Code: %d", behavior_code);
 }
 
+void trajectoryCallback(const planning::trajectory::ConstPtr& msg) {
+    latest_trajectory = *msg;
+    path_received = true;
+    ROS_INFO("[MPC] Trajectory received with %lu points", msg->trajectoryPoint.size());
+}
+
 int main(int argc, char **argv)
 {
     ros::init(argc, argv, "mpc_controller_node");
@@ -55,7 +66,8 @@ int main(int argc, char **argv)
     mpc.setWeights(Q_vec, R_vec);
 
     // Subscribe topic
-    ros::Subscriber path_sub = nh.subscribe("/local_replanned_path", 1, pathCallback);
+    // ros::Subscriber path_sub = nh.subscribe("/local_replanned_path", 1, pathCallback);
+    ros::Subscriber traj_sub = nh.subscribe("/local_replanned_path", 1, trajectoryCallback);
     ros::Subscriber pose_sub = nh.subscribe("/ins/pose", 1, poseCallback);
     ros::Subscriber behavior_sub = nh.subscribe("/behavior_code", 1, behaviorCallback);
 
@@ -165,7 +177,8 @@ int main(int argc, char **argv)
 */
 
         
-        if (pose_received && path_received && current_path.poses.size() > 5) {
+        // if (pose_received && path_received && current_path.poses.size() > 5) {
+        if (pose_received && path_received && latest_trajectory.trajectoryPoint.size() >= N) {
             // === Construct current state vector x0 ===
             double x = current_pose.pose.position.x;
             double y = current_pose.pose.position.y;
@@ -178,10 +191,14 @@ int main(int argc, char **argv)
             // === Find closest path point ===
             int closest_idx = 0;
             double min_dist = 1e9;
-            for (int i = 0; i < current_path.poses.size(); ++i) {
-                double dx = x - current_path.poses[i].pose.position.x;
-                double dy = y - current_path.poses[i].pose.position.y;
-                double dist = std::sqrt(dx * dx + dy * dy);
+            // for (int i = 0; i < current_path.poses.size(); ++i) {
+                // double dx = x - current_path.poses[i].pose.position.x;
+                // double dy = y - current_path.poses[i].pose.position.y;
+                // double dist = std::sqrt(dx * dx + dy * dy);
+            for (int i = 0; i < latest_trajectory.trajectoryPoint.size(); ++i) {
+                double dx = x - latest_trajectory.trajectoryPoint[i].x;
+                double dy = y - latest_trajectory.trajectoryPoint[i].y;
+                double dist = std::sqrt(dx*dx + dy*dy);
                 if (dist < min_dist) {
                     min_dist = dist;
                     closest_idx = i;
@@ -195,6 +212,7 @@ int main(int argc, char **argv)
             ref_path.header.frame_id = "map";
             // int N = mpc.getPredictionHorizon();
 
+            /*
             for (int i = 0; i < N; ++i) {
                 int idx = std::min(closest_idx + i, (int)current_path.poses.size() - 1);
                 const auto& pose = current_path.poses[idx].pose;
@@ -214,6 +232,22 @@ int main(int argc, char **argv)
                 ref_path.poses.push_back(vis);
             }
 
+            */
+
+            for (int i = 0; i < N; ++i) {
+                int idx = std::min(closest_idx + i, (int)latest_trajectory.trajectoryPoint.size() - 1);
+                const auto& pt = latest_trajectory.trajectoryPoint[idx];
+
+                Eigen::VectorXd ref(4);
+                ref << pt.x, pt.y, pt.velocity, pt.yaw;
+                ref_traj.push_back(ref);
+
+                geometry_msgs::PoseStamped vis;
+                vis.pose.position.x = pt.x;
+                vis.pose.position.y = pt.y;
+                vis.pose.orientation = tf::createQuaternionMsgFromYaw(pt.yaw);
+                ref_path.poses.push_back(vis);
+            }
             // === Solve MPC ===
             Eigen::Vector2d control = mpc.solve(x0, ref_traj);
             if (control.isZero(0)) {
