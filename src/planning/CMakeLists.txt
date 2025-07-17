@@ -70,10 +70,3 @@ add_executable(local_planner_frenet src/local_planner_frenet.cpp)
 target_link_libraries(local_planner_frenet
   ${catkin_LIBRARIES}
 )
-
-## ===========================
-## local_planner_new
-add_executable(local_planner_new src/local_planner_new.cpp)
-target_link_libraries(local_planner_new
-  ${catkin_LIBRARIES}
-)
