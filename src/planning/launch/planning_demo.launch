@@ -33,5 +33,8 @@
       </node>
 
       <node pkg="planning" type="path_planner" name="path_planner" output="screen"/>
-      <node pkg="planning" type="local_planner" name="local_planner" output="screen"/>
+      <!-- <node pkg="planning" type="local_planner" name="local_planner" output="screen"/> -->
+      <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen"/>
+      <!-- <node pkg="planning" type="local_planner_new" name="local_planner_new" output="screen"> -->
+
 </launch>
