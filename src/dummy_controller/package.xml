@@ -19,6 +19,7 @@
   <build_depend>osqp-eigen</build_depend>
   <build_depend>eigen</build_depend>
   <build_depend>message_generation</build_depend>
+  <build_depend>planning</build_depend>
 
   <!-- Build export dependencies -->
   <build_export_depend>roscpp</build_export_depend>
@@ -29,6 +30,7 @@
   <build_export_depend>osqp</build_export_depend>
   <build_export_depend>osqp-eigen</build_export_depend>
   <build_export_depend>eigen</build_export_depend>
+  <build_export_depend>planning</build_export_depend>
 
   <!-- Execution dependencies -->
   <exec_depend>roscpp</exec_depend>
@@ -41,6 +43,7 @@
   <exec_depend>eigen</exec_depend>
   <exec_depend>message_runtime</exec_depend>
   <exec_depend>rviz</exec_depend>
+  <exec_depend>planning</exec_depend>
 
 
   <export>

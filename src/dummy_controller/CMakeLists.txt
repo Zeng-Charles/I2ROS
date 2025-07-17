@@ -10,6 +10,8 @@ find_package(catkin REQUIRED COMPONENTS
   simulation
   geometry_msgs
   nav_msgs
+  message_runtime
+  planning
 )
 
 find_package(Eigen3 REQUIRED)
@@ -18,8 +20,9 @@ find_package(OsqpEigen REQUIRED)
 ## Catkin package
 catkin_package(
   INCLUDE_DIRS include
-  CATKIN_DEPENDS roscpp std_msgs geometry_msgs nav_msgs simulation
+  CATKIN_DEPENDS roscpp std_msgs geometry_msgs nav_msgs simulation planning message_runtime
 )
+
 
 ## Include paths
 include_directories(
