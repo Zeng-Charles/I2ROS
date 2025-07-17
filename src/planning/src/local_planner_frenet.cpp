@@ -1,0 +1,799 @@
+#include <ros/ros.h>
+#include <nav_msgs/Path.h>
+#include <nav_msgs/OccupancyGrid.h>
+#include <geometry_msgs/PoseStamped.h>
+#include <vector>
+#include <tf/tf.h>
+#include <std_msgs/UInt8.h>
+#include <cmath>
+#include <algorithm>
+#include <eigen3/Eigen/Dense>
+#include <angles/angles.h>
+#include <planning/trajectory.h>
+#include <planning/trajectoryPoint.h>
+#include <std_msgs/Float32MultiArray.h>
+
+// Frenet坐标系下的路径点
+struct FrenetPoint {
+    double s;  // 沿参考线的距离
+    double d;  // 垂直于参考线的距离
+    double s_dot;  // 纵向速度
+    double d_dot;  // 横向速度
+    double s_ddot; // 纵向加速度
+    double d_ddot; // 横向加速度
+};
+
+// 笛卡尔坐标系下的轨迹点
+struct CartesianPoint {
+    double x, y, yaw;
+    double velocity;
+    double acceleration;
+    double curvature;
+    double relative_time;
+};
+
+// 多项式轨迹
+struct PolynomialTrajectory {
+    std::vector<double> s_coeffs;  // 纵向多项式系数
+    std::vector<double> d_coeffs;  // 横向多项式系数
+    double duration;
+    double cost{0.0};
+};
+
+class FrenetLocalPlanner {
+    ros::NodeHandle nh_;
+    ros::Subscriber pose_sub_, path_sub_, behavior_sub_, costmap_sub_, twist_sub_;
+    ros::Publisher trajectory_pub_, path_pub_, speed_pub_;
+
+    geometry_msgs::PoseStamped current_pose_;
+    geometry_msgs::PoseStamped short_term_goal_, nearest_;
+    nav_msgs::Path global_path_;
+    std_msgs::UInt8 behavior_code_;
+
+    planning::trajectory local_trajectory_;
+    nav_msgs::OccupancyGrid local_costmap_;
+
+    bool path_get_{false}, pose_get_{false}, behavior_get_{true};
+
+    int nearest_idx_{0}, short_term_goal_idx_{0};
+    double current_speed_{0.0};
+
+    // Frenet规划参数
+    double dt_;              // 时间步长
+    double max_speed_;       // 最大速度
+    double max_accel_;       // 最大加速度
+    double lane_width_;      // 车道宽度
+    double desired_speed_;  // 可动态调整的巡航目标
+
+    /// 
+    double vehicle_length_;  // 车辆长度
+    double vehicle_width_;   // 车辆宽度
+    double safe_distance_;   // 安全距离
+
+public:
+    FrenetLocalPlanner() : nh_("~") {
+        nh_.param("dt_", dt_, 0.1);
+        nh_.param("max_speed_", max_speed_, 10.0);
+        nh_.param("max_accel_", max_accel_, 2.0);
+        nh_.param("lane_width_", lane_width_, 3.5);
+        nh_.param("desired_speed", desired_speed_, 5.0);
+        nh_.param("vehicle_length_", vehicle_length_, 4.5);
+        nh_.param("vehicle_width_", vehicle_width_, 2.0);
+        nh_.param("safe_distance_", safe_distance_, 1.0);    
+
+        pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &FrenetLocalPlanner::poseCallback, this);
+        path_sub_ = nh_.subscribe("/global_path", 1, &FrenetLocalPlanner::pathCallback, this);
+        behavior_sub_ = nh_.subscribe("/behavior_command", 1, &FrenetLocalPlanner::behaviorCallback, this);
+        costmap_sub_ = nh_.subscribe("/projected_map", 1, &FrenetLocalPlanner::costmapCallback, this);
+        twist_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, &FrenetLocalPlanner::twistCallback, this);
+
+        trajectory_pub_ = nh_.advertise<planning::trajectory>("/local_trajectory", 1);
+        path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
+        speed_pub_ = nh_.advertise<std_msgs::Float32MultiArray>("frenet_planner/planned_speed", 1);
+
+        behavior_code_.data = 0;
+    };
+
+    void spin(){
+        ros::Rate rate(20);
+        while (ros::ok())
+        {
+            ros::spinOnce();
+
+            if(pose_get_ && path_get_ && behavior_get_){
+                selectShortTermGoal();
+                frenetTrajectoryPlanner();
+                publishLocalPathFromTrajectory();
+            }
+            
+            rate.sleep();
+        }
+    }
+
+private:
+    void poseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg){
+        current_pose_ = *msg;
+        pose_get_ = true;
+    };
+
+    void pathCallback(const nav_msgs::Path::ConstPtr& msg){
+        global_path_ = *msg;
+        path_get_ = true;
+    }
+
+    void behaviorCallback(const std_msgs::UInt8::ConstPtr& msg){
+        behavior_code_ = *msg;
+        behavior_get_ = true;
+    }
+
+    void costmapCallback(const nav_msgs::OccupancyGrid::ConstPtr& msg){
+        local_costmap_ = *msg;
+    }
+
+    void twistCallback(const geometry_msgs::TwistStamped::ConstPtr& msg) {
+        current_speed_ = std::hypot(msg->twist.linear.x, msg->twist.linear.y);
+    }
+
+    void selectShortTermGoal(){
+        double yaw = tf::getYaw(current_pose_.pose.orientation);
+        nearest_idx_ = 0;
+        double min_dist = 1e6;
+        
+        //find nearest point
+        for (size_t i = 0; i < global_path_.poses.size(); ++i) {
+            double dx = global_path_.poses[i].pose.position.x - current_pose_.pose.position.x;
+            double dy = global_path_.poses[i].pose.position.y - current_pose_.pose.position.y;
+            double dist = std::sqrt(dx*dx + dy*dy);
+
+            double heading_x = std::cos(yaw);
+            double heading_y = std::sin(yaw);
+            double dot = dx * heading_x + dy * heading_y; 
+            if (dot < 0) {
+                continue; 
+            }
+
+            if (dist < min_dist) {
+                min_dist = dist;
+                nearest_idx_ = i;
+            }
+        }
+
+        //select short-term goal
+        double look_ahead = 30; // 增加预瞄距离
+        double dist = 0.0;
+        short_term_goal_idx_ = nearest_idx_;
+
+        for (size_t i = nearest_idx_; i < global_path_.poses.size() -1; ++i){
+            double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
+            double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
+            double ds = std::sqrt(dx * dx + dy * dy);
+
+            dist += ds;
+            if(dist >= look_ahead){
+                short_term_goal_idx_ = i+1;
+                break;
+            }
+        }
+
+        short_term_goal_idx_ = std::min(short_term_goal_idx_, static_cast<int>(global_path_.poses.size()) - 1);
+        short_term_goal_ = global_path_.poses[short_term_goal_idx_];
+        nearest_ = global_path_.poses[nearest_idx_];
+    };
+
+    // 转换到Frenet坐标系
+    FrenetPoint cartesianToFrenet(double x, double y, double yaw, double v) {
+        FrenetPoint frenet_point;
+        
+        // 找到参考线上最近的点
+        double min_dist = 1e6;
+        int closest_idx = nearest_idx_;
+        
+        frenet_point.s = 0.0;
+        for (int i = nearest_idx_; i < closest_idx && i < global_path_.poses.size() - 1; ++i) {
+            double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
+            double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
+            frenet_point.s += std::sqrt(dx*dx + dy*dy);
+        }
+        
+        double ref_x = 0.0, ref_y = 0.0, ref_yaw = 0.0;
+
+        if (closest_idx < global_path_.poses.size() - 1) {
+            // 正常：有下一点
+            ref_x = global_path_.poses[closest_idx].pose.position.x;
+            ref_y = global_path_.poses[closest_idx].pose.position.y;
+
+            double next_x = global_path_.poses[closest_idx + 1].pose.position.x;
+            double next_y = global_path_.poses[closest_idx + 1].pose.position.y;
+            ref_yaw = std::atan2(next_y - ref_y, next_x - ref_x);
+        }
+        else if (closest_idx > 0) {
+            // 已是最后一点 → 用前一段方向当切向
+            double prev_x = global_path_.poses[closest_idx - 1].pose.position.x;
+            double prev_y = global_path_.poses[closest_idx - 1].pose.position.y;
+
+            ref_x = global_path_.poses[closest_idx].pose.position.x;
+            ref_y = global_path_.poses[closest_idx].pose.position.y;
+            ref_yaw = std::atan2(ref_y - prev_y, ref_x - prev_x);
+        }
+        else {
+            // 只剩一个点，路径退化；把切向设成车辆朝向以避免 NaN
+            ref_x = global_path_.poses[closest_idx].pose.position.x;
+            ref_y = global_path_.poses[closest_idx].pose.position.y;
+            ref_yaw = yaw;
+        }
+
+        // ② 现在可以安全计算 d
+        double dx = x - ref_x;
+        double dy = y - ref_y;
+        frenet_point.d = -dx * std::sin(ref_yaw) + dy * std::cos(ref_yaw);
+
+        // ③ 计算速度分量
+        double heading_error = angles::shortest_angular_distance(ref_yaw, yaw);
+        frenet_point.s_dot  = v * std::cos(heading_error);
+        frenet_point.d_dot  = v * std::sin(heading_error);
+        frenet_point.s_ddot = 0.0;
+        frenet_point.d_ddot = 0.0;
+
+        return frenet_point;
+    }
+
+    // 从Frenet坐标系转换回笛卡尔坐标系
+    CartesianPoint frenetToCartesian(const FrenetPoint& frenet_point) {
+        CartesianPoint cartesian_point;
+        
+        // 在参考路径上找到对应的s位置
+        double accumulated_s = 0.0;
+        int ref_idx = nearest_idx_;
+        
+        for (int i = nearest_idx_; i < short_term_goal_idx_ && i < global_path_.poses.size() - 1; ++i) {
+            double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
+            double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
+            double ds = std::sqrt(dx*dx + dy*dy);
+            
+            if (accumulated_s + ds >= frenet_point.s) {
+                ref_idx = i;
+                break;
+            }
+            accumulated_s += ds;
+        }
+        
+        // 参考点位置和航向
+        double ref_x = global_path_.poses[ref_idx].pose.position.x;
+        double ref_y = global_path_.poses[ref_idx].pose.position.y;
+        double ref_yaw = 0.0;
+        
+        if (ref_idx < global_path_.poses.size() - 1) {
+            double next_x = global_path_.poses[ref_idx + 1].pose.position.x;
+            double next_y = global_path_.poses[ref_idx + 1].pose.position.y;
+            double seg_dx  = next_x - ref_x;
+            double seg_dy  = next_y - ref_y;
+            double seg_len = std::hypot(seg_dx, seg_dy);
+
+            if (seg_len > 1e-6) {
+                // 将剩余弧长 Δs 投影到本段切线方向
+                double ratio = (frenet_point.s - accumulated_s) / seg_len;   // ∈ [0,1] 理论值
+                ratio = std::clamp(ratio, 0.0, 1.0);                         // 防止越界
+                ref_x += ratio * seg_dx;
+                ref_y += ratio * seg_dy;
+            }
+            // 重新用段向量计算切向航向角
+            ref_yaw = std::atan2(seg_dy, seg_dx);
+        }
+        
+        // 转换到笛卡尔坐标系
+        cartesian_point.x = ref_x - frenet_point.d * std::sin(ref_yaw);
+        cartesian_point.y = ref_y + frenet_point.d * std::cos(ref_yaw);
+        cartesian_point.yaw = ref_yaw;
+        cartesian_point.velocity = std::sqrt(frenet_point.s_dot * frenet_point.s_dot + 
+                                           frenet_point.d_dot * frenet_point.d_dot);
+        cartesian_point.acceleration = 0.0;
+        cartesian_point.curvature = 0.0;
+        
+        return cartesian_point;
+    }
+
+    // 生成多项式轨迹
+    PolynomialTrajectory generatePolynomialTrajectory(const FrenetPoint& start, 
+                                                     const FrenetPoint& end, 
+                                                     double duration) {
+        PolynomialTrajectory traj;
+        traj.duration = duration;
+        
+        // 纵向轨迹（s方向）- 5次多项式
+        Eigen::Matrix<double, 6, 6> A_s;
+        Eigen::Matrix<double, 6, 1> b_s;
+        
+        double t = duration;
+        double t2 = t * t;
+        double t3 = t2 * t;
+        double t4 = t3 * t;
+        double t5 = t4 * t;
+        
+        // 构建系数矩阵
+        A_s << 1, 0, 0, 0, 0, 0,
+               0, 1, 0, 0, 0, 0,
+               0, 0, 2, 0, 0, 0,
+               1, t, t2, t3, t4, t5,
+               0, 1, 2*t, 3*t2, 4*t3, 5*t4,
+               0, 0, 2, 6*t, 12*t2, 20*t3;
+        
+        b_s << start.s, start.s_dot, start.s_ddot, end.s, end.s_dot, end.s_ddot;
+        
+        Eigen::Matrix<double, 6, 1> coeffs_s = A_s.inverse() * b_s;
+        traj.s_coeffs = {coeffs_s(0), coeffs_s(1), coeffs_s(2), coeffs_s(3), coeffs_s(4), coeffs_s(5)};
+        
+        // 横向轨迹（d方向）- 5次多项式
+        Eigen::Matrix<double, 6, 1> b_d;
+        b_d << start.d, start.d_dot, start.d_ddot, end.d, end.d_dot, end.d_ddot;
+        
+        Eigen::Matrix<double, 6, 1> coeffs_d = A_s.inverse() * b_d;
+        traj.d_coeffs = {coeffs_d(0), coeffs_d(1), coeffs_d(2), coeffs_d(3), coeffs_d(4), coeffs_d(5)};
+        
+        return traj;
+    }
+
+    // 评估轨迹成本
+    double evaluateTrajectory(const PolynomialTrajectory& traj) {
+        double cost = 0.0;
+        // 分项成本
+        double comfort_cost   = 0.0;
+        double efficiency_cost = 0.0;
+        double safety_cost    = 0.0;
+        double obstacle_cost  = 0.0;
+        double behavior_cost  = 0.0;
+        
+        // 根据行为模式调整成本权重
+        double comfort_weight = 1.0;
+        double efficiency_weight = 0.5;
+        double safety_weight = 2.0;
+        double obstacle_weight = 10.0;
+        
+        switch(behavior_code_.data) {
+            case 0: // IDLE - 均衡各项成本
+                break;
+                
+            case 1: // STOP - 强调安全性和舒适性
+                comfort_weight = 2.0;
+                efficiency_weight = 0.1;  // 不在乎效率
+                safety_weight = 3.0;
+                obstacle_weight = 15.0;
+                break;
+                
+            case 2: // SLOW DOWN - 强调安全性
+                comfort_weight = 1.5;
+                efficiency_weight = 0.3;
+                safety_weight = 3.0;
+                obstacle_weight = 12.0;
+                break;
+                
+            case 3: // EMERGENCY BRAKE - 安全性最高优先级
+                comfort_weight = 0.5;  // 紧急情况可以不舒适
+                efficiency_weight = 0.1;
+                safety_weight = 5.0;
+                obstacle_weight = 20.0;
+                break;
+        }
+        
+        const double w = dt_; 
+
+        for (double t = 0; t <= traj.duration; t += dt_) {
+            // 计算当前时刻的状态
+            FrenetPoint fp;
+            fp.s = evaluatePolynomial(traj.s_coeffs, t);
+            fp.d = evaluatePolynomial(traj.d_coeffs, t);
+            fp.s_dot = evaluatePolynomialDerivative(traj.s_coeffs, t, 1);
+            fp.d_dot = evaluatePolynomialDerivative(traj.d_coeffs, t, 1);
+            fp.s_ddot = evaluatePolynomialDerivative(traj.s_coeffs, t, 2);
+            fp.d_ddot = evaluatePolynomialDerivative(traj.d_coeffs, t, 2);
+            
+            // 检查约束
+            if (fp.s_dot > max_speed_ || fp.s_dot < 0)           cost += 1000.0; // 速度约束
+            if (std::abs(fp.s_ddot) > max_accel_)                cost += 1000.0; // 纵向加速度过大
+            if (std::abs(fp.d) > lane_width_ / 2)                cost += 1000.0; // 横向偏离车道过大
+            
+            // 舒适性成本
+            comfort_cost += (fp.s_ddot * fp.s_ddot + fp.d_ddot * fp.d_ddot) * w;
+            
+            // 效率成本 - 根据行为模式调整目标速度
+            double target_speed = getTargetSpeedForBehavior();
+            efficiency_cost += ((target_speed - fp.s_dot) * (target_speed - fp.s_dot)) * w;
+            
+            // 安全性成本
+            safety_cost += fp.d * fp.d * w;
+            
+            // 障碍物检测成本
+            CartesianPoint cp = frenetToCartesian(fp);
+            if (isOccupied(cp.x, cp.y)) {
+                obstacle_cost += 1000.0;
+            }
+            
+            // 行为特定成本
+            behavior_cost += evaluateBehaviorSpecificCost(fp, t) * w;
+        }
+        cost = comfort_weight * comfort_cost + 
+               efficiency_weight * efficiency_cost + 
+               safety_weight * safety_cost + 
+               obstacle_weight * obstacle_cost +
+               behavior_cost;
+        
+        return cost;
+    }
+
+    // 根据行为模式获取目标速度
+    double getTargetSpeedForBehavior() {
+        switch(behavior_code_.data) {
+            case 0: // IDLE
+                return std::min(desired_speed_, max_speed_);
+                
+            case 1: // STOP
+                return 0.0;
+                
+            case 2: // SLOW DOWN
+                return std::min(current_speed_ * 0.7, max_speed_ * 0.5);
+                
+            case 3: // EMERGENCY BRAKE
+                return 0.0;
+                
+            default:
+                return max_speed_;
+        }
+    }
+
+    // 行为特定成本评估
+    double evaluateBehaviorSpecificCost(const FrenetPoint& fp, double t) {
+        double cost = 0.0;
+        
+        switch(behavior_code_.data) {
+            case 0: // IDLE - 无额外成本
+                break;
+                
+            case 1: // STOP - 鼓励平滑停车
+                // if (t < 0.8 * traj_duration)
+                // {
+                //     constexpr double target_decel = 1.5;
+                //     double decel = std::max(0.0, -fp.s_ddot);
+                //     cost += std::abs(decel - target_decel) * 8.0;
+                // }
+                break;
+                
+            case 2: // SLOW DOWN - 鼓励逐渐减速
+                // {
+                //     double expected_speed = current_speed_ * (1.0 - t / traj.duration * 0.5);
+                //     cost += std::abs(fp.s_dot - expected_speed) * 5.0;
+                // }
+                break;
+                
+            case 3: // EMERGENCY BRAKE - 鼓励快速停车
+                // {
+                //     // 强烈鼓励减速
+                //     if (fp.s_dot > 1.0) {
+                //         cost += fp.s_dot * fp.s_dot * 50.0;
+                //     }
+                    
+                //     // 允许较大的减速度
+                //     double max_emergency_decel = 5.0; // m/s^2
+                //     if (fp.s_ddot < -max_emergency_decel) {
+                //         cost += 100.0;
+                //     }
+                // }
+                break;
+        }
+        
+        return cost;
+    }
+
+    // 检查栅格地图中的点是否被占用
+    bool isOccupied(double x, double y) {
+        if (local_costmap_.data.empty()) return false;
+        
+        // 将世界坐标转换为栅格坐标
+        int grid_x = static_cast<int>((x - local_costmap_.info.origin.position.x) / local_costmap_.info.resolution);
+        int grid_y = static_cast<int>((y - local_costmap_.info.origin.position.y) / local_costmap_.info.resolution);
+        
+        if (grid_x < 0 || grid_x >= local_costmap_.info.width || 
+            grid_y < 0 || grid_y >= local_costmap_.info.height) {
+            return false;
+        }
+        
+        int index = grid_y * local_costmap_.info.width + grid_x;
+        return local_costmap_.data[index] > 50; // 占用阈值
+    }
+
+    // 计算多项式值
+    double evaluatePolynomial(const std::vector<double>& coeffs, double t) {
+        double result = 0.0;
+        double t_power = 1.0;
+        
+        for (const auto& coeff : coeffs) {
+            result += coeff * t_power;
+            t_power *= t;
+        }
+        
+        return result;
+    }
+
+    // 计算多项式导数
+    double evaluatePolynomialDerivative(const std::vector<double>& coeffs, double t, int order) {
+        if (order == 0) {
+            return evaluatePolynomial(coeffs, t);
+        }
+        
+        std::vector<double> deriv_coeffs;
+        for (int i = order; i < coeffs.size(); ++i) {
+            double coeff = coeffs[i];
+            for (int j = 0; j < order; ++j) {
+                coeff *= (i - j);
+            }
+            deriv_coeffs.push_back(coeff);
+        }
+        
+        return evaluatePolynomial(deriv_coeffs, t);
+    }
+
+    // 根据行为模式获取速度目标
+    std::vector<double> getBehaviorBasedVelocityTargets() {
+        std::vector<double> v_targets;
+        
+        switch(behavior_code_.data) {
+            case 0: // IDLE - 正常行驶
+                v_targets = {5.0};
+                break;
+                
+            case 1: // STOP - 停车
+                v_targets = {0.0};
+                break;
+                
+            case 2: // SLOW DOWN - 减速
+                {
+                    double reduced_speed = std::min(current_speed_ * 0.7, max_speed_ * 0.5);
+                    v_targets = {reduced_speed * 0.5, reduced_speed * 0.8, reduced_speed};
+                    // 确保至少有一个非零速度选项
+                    if (v_targets.back() < 1.0) {
+                        v_targets.push_back(1.0);
+                    }
+                }
+                break;
+                
+            case 3: // EMERGENCY BRAKE - 紧急制动
+                {
+                    double emergency_speed = std::min(current_speed_ * 0.3, 2.0);
+                    v_targets = {0.0, emergency_speed * 0.5, emergency_speed};
+                }
+                break;
+                
+            default:
+                v_targets = {3.0, 5.0, 8.0, 10.0};
+                break;
+        }
+        
+        // 移除超过最大速度的目标
+        v_targets.erase(std::remove_if(v_targets.begin(), v_targets.end(),
+                                      [this](double v) { return v > max_speed_; }),
+                       v_targets.end());
+        
+        // 确保至少有一个速度目标
+        if (v_targets.empty()) {
+            v_targets.push_back(0.0);
+        }
+        
+        return v_targets;
+    }
+
+    // 根据行为模式调整横向位置目标
+    std::vector<double> getBehaviorBasedLateralTargets() {
+        std::vector<double> d_targets;
+        
+        switch(behavior_code_.data) {
+            case 0: // IDLE - 正常行驶，允许变道
+                d_targets = {-0.2, -0.1, 0.0, 0.1, 0.2};
+                break;
+                
+            case 1: // STOP - 停车，保持当前车道
+                d_targets = {-0.2, 0.0, 0.2};
+                break;
+                
+            case 2: // SLOW DOWN - 减速，轻微避让
+                d_targets = {-1.0, -0.5, 0.0, 0.5, 1.0};
+                break;
+                
+            case 3: // EMERGENCY BRAKE - 紧急制动，保持车道
+                d_targets = {-0.5, 0.0, 0.5};
+                break;
+                
+            default:
+                d_targets = {-1.0, -0.5, 0.0, 0.5, 1.0};
+                break;
+        }
+        
+        return d_targets;
+    }
+
+    // 根据行为模式调整时间视野
+    std::vector<double> getBehaviorBasedTimeHorizons() {
+        std::vector<double> time_horizons;
+        
+        switch(behavior_code_.data) {
+            case 0: // IDLE - 正常规划视野
+                time_horizons = {2.0, 3.0, 4.0, 5.0, 6.0};
+                break;
+                
+            case 1: // STOP - 较长时间完成停车
+                time_horizons = {3.0, 4.0, 5.0, 6.0};
+                break;
+                
+            case 2: // SLOW DOWN - 中等时间视野
+                time_horizons = {2.0, 3.0, 4.0};
+                break;
+                
+            case 3: // EMERGENCY BRAKE - 短时间快速反应
+                time_horizons = {1.0, 1.5, 2.0};
+                break;
+                
+            default:
+                time_horizons = {2.0, 3.0, 4.0, 5.0};
+                break;
+        }
+        
+        return time_horizons;
+    }
+
+    // 主要的Frenet轨迹规划函数
+    void frenetTrajectoryPlanner() {
+        // 获取当前车辆的Frenet状态
+        double current_yaw = tf::getYaw(current_pose_.pose.orientation);
+        FrenetPoint current_frenet = cartesianToFrenet(
+            current_pose_.pose.position.x, 
+            current_pose_.pose.position.y, 
+            current_yaw, 
+            current_speed_
+        );
+        
+        std::vector<PolynomialTrajectory> candidate_trajectories;
+        
+        // 根据行为模式生成候选轨迹参数
+        std::vector<double> d_targets = getBehaviorBasedLateralTargets();
+        std::vector<double> v_targets = getBehaviorBasedVelocityTargets();
+        std::vector<double> time_horizons = getBehaviorBasedTimeHorizons();
+        
+        for (double d_target : d_targets) {
+            for (double v_target : v_targets) {
+                for (double T : time_horizons) {
+                    // 目标状态
+                    FrenetPoint target_frenet;
+                    target_frenet.s = current_frenet.s + v_target * T;
+                    target_frenet.d = d_target;
+                    target_frenet.s_dot = v_target;
+                    target_frenet.d_dot = 0.0;
+                    target_frenet.s_ddot = 0.0;
+                    target_frenet.d_ddot = 0.0;
+                    
+                    // ROS_INFO("[TRAJ] d_target=%.2f  v_target=%.2f  T=%.1f  s_dot(0)=%.2f", d_target, v_target, T, target_frenet.s_dot);
+
+                    // 生成多项式轨迹
+                    PolynomialTrajectory traj = generatePolynomialTrajectory(current_frenet, target_frenet, T);
+                    
+                    // 评估轨迹
+                    traj.cost = evaluateTrajectory(traj);
+                    
+                    candidate_trajectories.push_back(traj);
+                }
+            }
+        }
+        
+        // 选择最优轨迹
+        auto best_traj = std::min_element(candidate_trajectories.begin(), candidate_trajectories.end(),
+                                         [](const PolynomialTrajectory& a, const PolynomialTrajectory& b) {
+                                             return a.cost < b.cost;
+                                         });
+        
+        // 如果没有找到合适的轨迹，使用应急轨迹
+        if (best_traj == candidate_trajectories.end() || best_traj->cost > 5000.0) {
+            ROS_WARN("No suitable trajectory found, using emergency trajectory");
+            generateEmergencyTrajectory();
+        } else {
+            // 转换为ROS消息格式
+            convertTrajectoryToMsg(*best_traj);
+        }
+    }
+
+    // 生成应急轨迹
+    void generateEmergencyTrajectory() {
+        local_trajectory_.header.stamp = ros::Time::now();
+        local_trajectory_.header.frame_id = "world";
+        local_trajectory_.trajectoryPoint.clear();
+        
+        // 简单的应急轨迹：在当前位置逐渐停车
+        double emergency_duration = 3.0;
+        double current_yaw = tf::getYaw(current_pose_.pose.orientation);
+        
+        for (double t = 0; t <= emergency_duration; t += dt_) {
+            planning::trajectoryPoint traj_point;
+            
+            // 在当前位置附近停车
+            double progress = t / emergency_duration;
+            double decel_speed = current_speed_ * (1.0 - progress);
+            
+            traj_point.x = current_pose_.pose.position.x + decel_speed * std::cos(current_yaw) * t;
+            traj_point.y = current_pose_.pose.position.y + decel_speed * std::sin(current_yaw) * t;
+            traj_point.z = current_pose_.pose.position.z;
+            traj_point.yaw = current_yaw;
+            traj_point.velocity = decel_speed;
+            traj_point.acceleration = -current_speed_ / emergency_duration;
+            traj_point.relative_time = t;
+            
+            local_trajectory_.trajectoryPoint.push_back(traj_point);
+        }
+        
+        trajectory_pub_.publish(local_trajectory_);
+    }
+
+    // 将轨迹转换为ROS消息
+    void convertTrajectoryToMsg(const PolynomialTrajectory& traj) {
+        local_trajectory_.header.stamp = ros::Time::now();
+        local_trajectory_.header.frame_id = "world";
+        local_trajectory_.trajectoryPoint.clear();
+        
+        // std_msgs::Float32MultiArray speed_msg;          
+        // speed_msg.layout.dim.resize(1);                 // 填 layout 让 rqt_multiplot 自动解析
+        // speed_msg.layout.dim[0].label  = "samples";
+        // speed_msg.layout.dim[0].stride =
+        // speed_msg.layout.dim[0].size   = static_cast<uint32_t>(traj.duration / dt_) + 1;
+        // speed_msg.data.reserve(speed_msg.layout.dim[0].size);
+        
+        for (double t = 0; t <= traj.duration; t += dt_) {
+            FrenetPoint fp;
+            fp.s = evaluatePolynomial(traj.s_coeffs, t);
+            fp.d = evaluatePolynomial(traj.d_coeffs, t);
+            fp.s_dot = evaluatePolynomialDerivative(traj.s_coeffs, t, 1);
+            fp.d_dot = evaluatePolynomialDerivative(traj.d_coeffs, t, 1);
+            fp.s_ddot = evaluatePolynomialDerivative(traj.s_coeffs, t, 2);
+            fp.d_ddot = evaluatePolynomialDerivative(traj.d_coeffs, t, 2);
+            
+            CartesianPoint cp = frenetToCartesian(fp);
+            
+            planning::trajectoryPoint traj_point;
+            traj_point.x = cp.x;
+            traj_point.y = cp.y;
+            traj_point.z = 0.0;
+            traj_point.yaw = cp.yaw;
+            traj_point.velocity = cp.velocity;
+            traj_point.acceleration = cp.acceleration;
+            traj_point.relative_time = t;
+            
+            local_trajectory_.trajectoryPoint.push_back(traj_point);
+            // speed_msg.data.push_back(fp.s_dot);
+        }
+        
+        trajectory_pub_.publish(local_trajectory_);
+        // speed_pub_.publish(speed_msg);
+    }
+
+    void publishLocalPathFromTrajectory() {
+        nav_msgs::Path local_path;
+        local_path.header = local_trajectory_.header;
+
+        for (const auto& point : local_trajectory_.trajectoryPoint) {
+            geometry_msgs::PoseStamped pose;
+            pose.header = local_path.header;
+            pose.pose.position.x = point.x;
+            pose.pose.position.y = point.y;
+            pose.pose.position.z = point.z;
+
+            tf::Quaternion q;
+            q.setRPY(0, 0, point.yaw);
+            tf::quaternionTFToMsg(q, pose.pose.orientation);
+
+            local_path.poses.push_back(pose);
+        }
+
+        path_pub_.publish(local_path);
+    }
+};
+
+int main(int argc, char** argv){
+    ros::init(argc, argv, "frenet_local_planner");
+    FrenetLocalPlanner planner;
+    planner.spin();
+
+    return 0;
+}
