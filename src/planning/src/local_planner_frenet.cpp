@@ -57,6 +57,8 @@ class FrenetLocalPlanner {
 
     int nearest_idx_{0}, short_term_goal_idx_{0};
     double current_speed_{0.0};
+    int last_nearest_idx_{0}; 
+    bool first_search_{true};
 
     // Frenet规划参数
     double dt_;              // 时间步长
@@ -101,7 +103,8 @@ public:
             ros::spinOnce();
 
             if(pose_get_ && path_get_ && behavior_get_){
-                selectShortTermGoal();
+                // selectShortTermGoal();
+                selectShortTermGoalProgressive();
                 frenetTrajectoryPlanner();
                 publishLocalPathFromTrajectory();
             }
@@ -132,6 +135,155 @@ private:
 
     void twistCallback(const geometry_msgs::TwistStamped::ConstPtr& msg) {
         current_speed_ = std::hypot(msg->twist.linear.x, msg->twist.linear.y);
+    }
+
+    void selectShortTermGoalProgressive() {
+        double yaw = tf::getYaw(current_pose_.pose.orientation);
+        
+        if (first_search_) {
+            // 第一次搜索，使用全局搜索但加入方向检查
+            findInitialNearestPoint(yaw);
+            first_search_ = false;
+        } else {
+            // 后续搜索，使用渐进式搜索
+            findProgressiveNearestPoint(yaw);
+        }
+        
+        // 选择短期目标点
+        selectShortTermGoalFromNearest();
+    }
+    void findInitialNearestPoint(double vehicle_yaw) {
+        double min_cost = 1e6;
+        nearest_idx_ = 0;
+        
+        double vehicle_x = current_pose_.pose.position.x;
+        double vehicle_y = current_pose_.pose.position.y;
+        double vehicle_heading_x = std::cos(vehicle_yaw);
+        double vehicle_heading_y = std::sin(vehicle_yaw);
+        
+        for (size_t i = 0; i < global_path_.poses.size(); ++i) {
+            double path_x = global_path_.poses[i].pose.position.x;
+            double path_y = global_path_.poses[i].pose.position.y;
+            
+            double dx = path_x - vehicle_x;
+            double dy = path_y - vehicle_y;
+            double dist = std::sqrt(dx*dx + dy*dy);
+            
+            // 计算路径方向
+            double path_tangent_x = 0.0, path_tangent_y = 0.0;
+            if (i < global_path_.poses.size() - 1) {
+                double next_x = global_path_.poses[i + 1].pose.position.x;
+                double next_y = global_path_.poses[i + 1].pose.position.y;
+                path_tangent_x = next_x - path_x;
+                path_tangent_y = next_y - path_y;
+                double norm = std::sqrt(path_tangent_x*path_tangent_x + path_tangent_y*path_tangent_y);
+                if (norm > 1e-6) {
+                    path_tangent_x /= norm;
+                    path_tangent_y /= norm;
+                }
+            }
+            
+            // 方向一致性检查
+            double alignment = vehicle_heading_x * path_tangent_x + vehicle_heading_y * path_tangent_y;
+            if (alignment < 0.5) continue;  // 夹角大于60度则跳过
+            
+            // 综合成本：距离 + 方向不一致惩罚
+            double cost = dist + (1.0 - alignment) * 10.0;
+            
+            if (cost < min_cost) {
+                min_cost = cost;
+                nearest_idx_ = i;
+            }
+        }
+        
+        last_nearest_idx_ = nearest_idx_;
+    }
+    
+    void findProgressiveNearestPoint(double vehicle_yaw) {
+        double vehicle_x = current_pose_.pose.position.x;
+        double vehicle_y = current_pose_.pose.position.y;
+        
+        // 定义搜索窗口：向前看更多，向后看较少
+        int search_window_back = 10;   // 向后搜索10个点
+        int search_window_forward = 50; // 向前搜索50个点
+        
+        int search_start = std::max(0, last_nearest_idx_ - search_window_back);
+        int search_end = std::min(static_cast<int>(global_path_.poses.size()), 
+                                 last_nearest_idx_ + search_window_forward);
+        
+        double min_dist = 1e6;
+        int best_idx = last_nearest_idx_;
+        
+        for (int i = search_start; i < search_end; ++i) {
+            double path_x = global_path_.poses[i].pose.position.x;
+            double path_y = global_path_.poses[i].pose.position.y;
+            
+            double dx = path_x - vehicle_x;
+            double dy = path_y - vehicle_y;
+            double dist = std::sqrt(dx*dx + dy*dy);
+            
+            // 确保选择的点在车辆前方或侧方
+            double to_vehicle_x = vehicle_x - path_x;
+            double to_vehicle_y = vehicle_y - path_y;
+            
+            // 计算路径在该点的切线方向
+            double path_tangent_x = 0.0, path_tangent_y = 0.0;
+            if (i < global_path_.poses.size() - 1) {
+                double next_x = global_path_.poses[i + 1].pose.position.x;
+                double next_y = global_path_.poses[i + 1].pose.position.y;
+                path_tangent_x = next_x - path_x;
+                path_tangent_y = next_y - path_y;
+                double norm = std::sqrt(path_tangent_x*path_tangent_x + path_tangent_y*path_tangent_y);
+                if (norm > 1e-6) {
+                    path_tangent_x /= norm;
+                    path_tangent_y /= norm;
+                }
+            }
+            
+            // 检查车辆相对于路径点的位置：不应该在路径点的后方太远
+            double behind_distance = -to_vehicle_x * path_tangent_x - to_vehicle_y * path_tangent_y;
+            if (behind_distance > 5.0) continue;  // 车辆在路径点后方5米以上则跳过
+            
+            if (dist < min_dist) {
+                min_dist = dist;
+                best_idx = i;
+            }
+        }
+        
+        // 平滑更新：如果新找到的点与上次相差太大，进行限制
+        int max_jump = 20;  // 最大跳跃距离
+        if (std::abs(best_idx - last_nearest_idx_) > max_jump) {
+            if (best_idx > last_nearest_idx_) {
+                best_idx = last_nearest_idx_ + max_jump;
+            } else {
+                best_idx = last_nearest_idx_ - max_jump;
+            }
+        }
+        
+        nearest_idx_ = std::clamp(best_idx, 0, static_cast<int>(global_path_.poses.size()) - 1);
+        last_nearest_idx_ = nearest_idx_;
+    }
+    
+    void selectShortTermGoalFromNearest() {
+        double look_ahead = 30.0;
+        double accumulated_dist = 0.0;
+        short_term_goal_idx_ = nearest_idx_;
+        
+        for (int i = nearest_idx_; i < global_path_.poses.size() - 1; ++i) {
+            double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
+            double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
+            double ds = std::sqrt(dx * dx + dy * dy);
+            
+            accumulated_dist += ds;
+            if (accumulated_dist >= look_ahead) {
+                short_term_goal_idx_ = i + 1;
+                break;
+            }
+        }
+        
+        short_term_goal_idx_ = std::min(short_term_goal_idx_, static_cast<int>(global_path_.poses.size()) - 1);
+        short_term_goal_ = global_path_.poses[short_term_goal_idx_];
+        nearest_ = global_path_.poses[nearest_idx_];
     }
 
     void selectShortTermGoal(){
