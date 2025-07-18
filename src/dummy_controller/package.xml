@@ -46,6 +46,11 @@
   <exec_depend>rviz</exec_depend>
   <exec_depend>planning</exec_depend>
 
+  <build_depend>planning</build_depend>
+  <exec_depend>planning</exec_depend>
+  <build_export_depend>planning</build_export_depend>
+  <build_depend>message_runtime</build_depend>
+  <exec_depend>message_runtime</exec_depend>
 
   <export>
     <build_type>catkin</build_type>
