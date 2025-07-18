@@ -73,10 +73,10 @@ class FrenetLocalPlanner {
 public:
     FrenetLocalPlanner() : nh_("~") {
         nh_.param("dt_", dt_, 0.1);
-        nh_.param("max_speed_", max_speed_, 10.0);
-        nh_.param("max_accel_", max_accel_, 2.0);
+        nh_.param("max_speed_", max_speed_, 20.0);
+        nh_.param("max_accel_", max_accel_, 5.0);
         nh_.param("lane_width_", lane_width_, 3.5);
-        nh_.param("desired_speed", desired_speed_, 5.0);
+        nh_.param("desired_speed", desired_speed_, 15.0);
         nh_.param("vehicle_length_", vehicle_length_, 4.5);
         nh_.param("vehicle_width_", vehicle_width_, 2.0);
         nh_.param("safe_distance_", safe_distance_, 1.0);    
