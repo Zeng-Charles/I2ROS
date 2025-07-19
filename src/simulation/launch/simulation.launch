@@ -24,7 +24,8 @@
             <param name="latch" value="true"/>
       </node>
 
-      <node pkg="simulation" type="recog_node" name="recog_node" output="screen"/>
+      <!--node pkg="simulation" type="recog_node" name="recog_node" output="screen"/-->
+      <node pkg="simulation" type="recognition" name="recognition" output="screen"/>
 
       <!-- launch the visualization -->
       <node pkg="rviz" type="rviz" name="rviz" args="-d $(find simulation)/rviz/visualization.rviz" />
