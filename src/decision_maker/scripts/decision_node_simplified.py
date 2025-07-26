@@ -8,8 +8,7 @@ class State(IntEnum):
     IDLE            = 0
     DRIVE           = 1
     STOP            = 2
-    SLOW_DOWN       = 3
-    EMERGENCY_BRAKE = 4
+
 
 class SimpleDecisionNode:
     def __init__(self):
@@ -25,26 +24,55 @@ class SimpleDecisionNode:
         # Subscribers -------------------------------------------------------
         rospy.Subscriber('/traffic_light/state', String, self.tl_cb)
 
-        # Internal ----------------------------------------------------------
+        # Internal State ----------------------------------------------------
         self.state = State.IDLE
+        self.red_counter = 0
+        self.green_counter = 0
+        self.none_counter = 0
+
+        # Thresholds to filter noise
+        self.red_threshold = 10
+        self.green_threshold = 5
+        self.none_threshold = 200
+
         rospy.loginfo('SimpleDecisionNode running — initial state IDLE')
         self.publish_state('startup')
 
     # ----------------------------------------------------------------------
     def tl_cb(self, msg: String):
-        light = msg.data.lower()  # "red" | "green" | ...
+        light = msg.data.lower().strip()  # "red" | "green" | "none" | ...
 
+        if light == 'red':
+            self.red_counter += 1
+            self.green_counter = 0
+            self.none_counter = 0
+        elif light == 'green':
+            self.green_counter += 1
+            self.red_counter = 0
+            self.none_counter = 0
+        else:
+            self.none_counter += 1
+            self.red_counter = 0
+            self.green_counter = 0
+
+        # FSM transitions
         if self.state == State.IDLE:
-            if light == 'red':
-                self.set_state(State.STOP,  'Red light while IDLE')
-            elif light == 'green':
-                self.set_state(State.DRIVE, 'Green light while IDLE')
+            if self.red_counter >= self.red_threshold:
+                self.set_state(State.STOP, f'Red light ({self.red_counter}) while IDLE')
+            elif self.green_counter >= self.green_threshold:
+                self.set_state(State.DRIVE, f'Green light ({self.green_counter}) while IDLE')
+            elif self.none_counter >= self.none_threshold:
+                self.set_state(State.DRIVE, f'No traffic light detected ({self.none_counter}) while IDLE — assume safe to start')
 
-        elif self.state == State.DRIVE and light == 'red':
-            self.set_state(State.STOP,  'Red light while DRIVING')
+        elif self.state == State.DRIVE:
+            if self.red_counter >= self.red_threshold:
+                self.set_state(State.STOP, f'Red light ({self.red_counter}) while DRIVING')
 
-        elif self.state == State.STOP  and light == 'green':
-            self.set_state(State.DRIVE, 'Green light while STOPPED')
+        elif self.state == State.STOP:
+            if self.green_counter >= self.green_threshold:
+                self.set_state(State.DRIVE, f'Green light ({self.green_counter}) while STOPPED')
+            elif self.none_counter >= self.none_threshold:
+                self.set_state(State.IDLE, f'No traffic light detected ({self.none_counter}) while STOPPED — reset to IDLE')
 
     # ----------------------------------------------------------------------
     def set_state(self, new_state: State, reason: str):
@@ -54,8 +82,12 @@ class SimpleDecisionNode:
         self.state = new_state
         self.publish_state(reason)
 
-    def publish_state(self, reason: str):
+        # reset all counters to avoid flip-flop
+        self.red_counter = 0
+        self.green_counter = 0
+        self.none_counter = 0
 
+    def publish_state(self, reason: str):
         self.state_pub.publish(self.state.value)
 
         cmd = BehaviorCommand()
