@@ -36,18 +36,17 @@
       <!-- <node pkg="planning" type="local_planner" name="local_planner" output="screen"/> -->
       <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen"/>
       <!-- <node pkg="planning" type="local_planner_new" name="local_planner_new" output="screen"> -->
-      <node pkg="dummy_controller" type="pidController" name="pidController" output="screen"/>
-
-      <!-- rviz -->
-      <node name="rviz" pkg="rviz" type="rviz" args="-d $(find planning)/config/planning_demo.rviz" output="screen">
+      <node pkg="dummy_controller" type="pidController" name="pidController" output="screen">
             <param name="kp_speed" value="10"/>
             <param name="ki_speed" value="0.0"/>
             <param name="kd_speed" value="0.1"/>
-            <param name="kp_steering" value="1.5"/>
+            <param name="kp_steering" value="0.5"/>
             <param name="ki_steering" value="0.0"/>
             <param name="kd_steering" value="0.1"/>
             <param name="loop_dt" value="0.02"/>
-            <param name="lookahead_time" value="0.5"/>
+            <param name="lookahead_time" value="0.2"/>
       </node>
+      <!-- rviz -->
+      <node name="rviz" pkg="rviz" type="rviz" args="-d $(find planning)/config/planning_demo.rviz" output="screen"/>
 
 </launch>
