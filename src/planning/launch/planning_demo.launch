@@ -38,10 +38,12 @@
 
       <node pkg="planning" type="path_planner" name="path_planner" output="screen"/>
       <!-- <node pkg="planning" type="local_planner" name="local_planner" output="screen"/> -->
-      <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen"/>
+      <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen">
+            <param name="desired_speed" value="5.0" />
+      </node>
       <!-- <node pkg="planning" type="local_planner_new" name="local_planner_new" output="screen"> -->
       <node pkg="dummy_controller" type="pidController" name="pidController" output="screen">
-            <param name="kp_speed" value="10"/>
+            <param name="kp_speed" value="1.8"/>
             <param name="ki_speed" value="0.0"/>
             <param name="kd_speed" value="0.1"/>
             <param name="kp_steering" value="0.5"/>
