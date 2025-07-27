@@ -6,16 +6,19 @@ Visualization Manager:
       Name: Grid
     - Class: rviz/Path
       Color: 0;255;0
-      Name: Local Replanned Path
-      Topic: /local_replanned_path
+      Name: Local Trajectory
+      Topic: /local_trajectory
+      Enabled: true
     - Class: rviz/Path
       Color: 0;0;255
       Name: MPC Reference Trajectory
       Topic: /mpc_ref_traj
+      Enabled: true
     - Class: rviz/Pose
       Color: 255;0;0
       Name: Vehicle Pose
-      Topic: /ins/pose
+      Topic: /Unity_ROS_message_Rx/OurCar/CoM/pose
+      Enabled: true
   Fixed Frame: map
   Name: root
   Tools:

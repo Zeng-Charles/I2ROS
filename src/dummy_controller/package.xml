@@ -14,6 +14,7 @@
   <build_depend>std_msgs</build_depend>
   <build_depend>geometry_msgs</build_depend>
   <build_depend>nav_msgs</build_depend>
+  <build_depend>tf</build_depend>
   <build_depend>simulation</build_depend>
   <build_depend>osqp</build_depend>
   <build_depend>osqp-eigen</build_depend>
@@ -21,6 +22,7 @@
   <build_depend>message_generation</build_depend>
   <build_depend>planning</build_depend>
   <build_depend>message_runtime</build_depend>
+ 
 
   <!-- Build export dependencies -->
   <build_export_depend>roscpp</build_export_depend>
@@ -33,11 +35,13 @@
   <build_export_depend>eigen</build_export_depend>
   <build_export_depend>planning</build_export_depend>
 
+
   <!-- Execution dependencies -->
   <exec_depend>roscpp</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>tf</exec_depend>
   <exec_depend>simulation</exec_depend>
   <exec_depend>osqp</exec_depend>
   <exec_depend>osqp-eigen</exec_depend>
@@ -46,11 +50,6 @@
   <exec_depend>rviz</exec_depend>
   <exec_depend>planning</exec_depend>
 
-  <build_depend>planning</build_depend>
-  <exec_depend>planning</exec_depend>
-  <build_export_depend>planning</build_export_depend>
-  <build_depend>message_runtime</build_depend>
-  <exec_depend>message_runtime</exec_depend>
 
   <export>
     <build_type>catkin</build_type>
