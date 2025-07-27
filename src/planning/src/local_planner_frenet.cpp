@@ -103,7 +103,7 @@ public:
 
         pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &FrenetLocalPlanner::poseCallback, this);
         path_sub_ = nh_.subscribe("/global_path", 1, &FrenetLocalPlanner::pathCallback, this);
-        behavior_sub_ = nh_.subscribe("/behavior_command", 1, &FrenetLocalPlanner::behaviorCallback, this);
+        behavior_sub_ = nh_.subscribe("decision_maker/BehaviorCommand", 1, &FrenetLocalPlanner::behaviorCallback, this);
         costmap_sub_ = nh_.subscribe("/projected_map", 1, &FrenetLocalPlanner::costmapCallback, this);
         twist_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, &FrenetLocalPlanner::twistCallback, this);
 
@@ -111,7 +111,7 @@ public:
         path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
         speed_pub_ = nh_.advertise<std_msgs::Float32MultiArray>("frenet_planner/planned_speed", 1);
 
-        behavior_code_.data = 0;
+        behavior_code_.data = 1;
         
         // ===== 初始化新增变量 =====
         has_valid_trajectory_ = false;
@@ -175,7 +175,7 @@ private:
         // 行为状态改变（紧急制动等）
         static uint8_t last_behavior = behavior_code_.data;
         if (behavior_code_.data != last_behavior && 
-            (behavior_code_.data == 3 || behavior_code_.data == 1)) {  // 紧急制动或停车
+            (behavior_code_.data == 4 || behavior_code_.data == 2)) {  // 紧急制动或停车
             last_behavior = behavior_code_.data;
             return true;
         }
@@ -635,24 +635,24 @@ private:
         double obstacle_weight = 10.0;
         
         switch(behavior_code_.data) {
-            case 0: // IDLE - 均衡各项成本
+            case 1: // IDLE - 均衡各项成本
                 break;
                 
-            case 1: // STOP - 强调安全性和舒适性
+            case 2: // STOP - 强调安全性和舒适性
                 comfort_weight = 2.0;
                 efficiency_weight = 0.1;  // 不在乎效率
                 safety_weight = 3.0;
                 obstacle_weight = 15.0;
                 break;
                 
-            case 2: // SLOW DOWN - 强调安全性
+            case 3: // SLOW DOWN - 强调安全性
                 comfort_weight = 1.5;
                 efficiency_weight = 0.3;
                 safety_weight = 3.0;
                 obstacle_weight = 12.0;
                 break;
                 
-            case 3: // EMERGENCY BRAKE - 安全性最高优先级
+            case 4: // EMERGENCY BRAKE - 安全性最高优先级
                 comfort_weight = 0.5;  // 紧急情况可以不舒适
                 efficiency_weight = 0.1;
                 safety_weight = 5.0;
@@ -744,16 +744,16 @@ private:
     // 根据行为模式获取目标速度
     double getTargetSpeedForBehavior() {
         switch(behavior_code_.data) {
-            case 0: // IDLE
+            case 1: // IDLE
                 return std::min(desired_speed_, max_speed_);
                 
-            case 1: // STOP
+            case 2: // STOP
                 return 0.0;
                 
-            case 2: // SLOW DOWN
+            case 3: // SLOW DOWN
                 return std::min(current_speed_ * 0.7, max_speed_ * 0.5);
                 
-            case 3: // EMERGENCY BRAKE
+            case 4: // EMERGENCY BRAKE
                 return 0.0;
                 
             default:
@@ -766,10 +766,10 @@ private:
         double cost = 0.0;
         
         switch(behavior_code_.data) {
-            case 0: // IDLE - 无额外成本
+            case 1: // Drive - 无额外成本
                 break;
                 
-            case 1: // STOP - 鼓励平滑停车
+            case 2: // STOP - 鼓励平滑停车
                 // if (t < 0.8 * traj_duration)
                 // {
                 //     constexpr double target_decel = 1.5;
@@ -778,14 +778,14 @@ private:
                 // }
                 break;
                 
-            case 2: // SLOW DOWN - 鼓励逐渐减速
+            case 3: // SLOW DOWN - 鼓励逐渐减速
                 // {
                 //     double expected_speed = current_speed_ * (1.0 - t / traj.duration * 0.5);
                 //     cost += std::abs(fp.s_dot - expected_speed) * 5.0;
                 // }
                 break;
                 
-            case 3: // EMERGENCY BRAKE - 鼓励快速停车
+            case 4: // EMERGENCY BRAKE - 鼓励快速停车
                 // {
                 //     // 强烈鼓励减速
                 //     if (fp.s_dot > 1.0) {
@@ -857,15 +857,15 @@ private:
         std::vector<double> v_targets;
         
         switch(behavior_code_.data) {
-            case 0: // IDLE - 正常行驶
+            case 1: // Drive - 正常行驶
                 v_targets = {5.0};
                 break;
                 
-            case 1: // STOP - 停车
+            case 2: // STOP - 停车
                 v_targets = {0.0};
                 break;
                 
-            case 2: // SLOW DOWN - 减速
+            case 3: // SLOW DOWN - 减速
                 {
                     double reduced_speed = std::min(current_speed_ * 0.7, max_speed_ * 0.5);
                     v_targets = {reduced_speed * 0.5, reduced_speed * 0.8, reduced_speed};
@@ -876,7 +876,7 @@ private:
                 }
                 break;
                 
-            case 3: // EMERGENCY BRAKE - 紧急制动
+            case 4: // EMERGENCY BRAKE - 紧急制动
                 {
                     double emergency_speed = std::min(current_speed_ * 0.3, 2.0);
                     v_targets = {0.0, emergency_speed * 0.5, emergency_speed};
@@ -906,19 +906,19 @@ private:
         std::vector<double> d_targets;
         
         switch(behavior_code_.data) {
-            case 0: // IDLE - 正常行驶，允许变道
+            case 0: // Drive - 正常行驶，允许变道
                 d_targets = {-0.2, -0.1, 0.0, 0.1, 0.2};
                 break;
                 
-            case 1: // STOP - 停车，保持当前车道
+            case 2: // STOP - 停车，保持当前车道
                 d_targets = {-0.2, 0.0, 0.2};
                 break;
                 
-            case 2: // SLOW DOWN - 减速，轻微避让
+            case 3: // SLOW DOWN - 减速，轻微避让
                 d_targets = {-1.0, -0.5, 0.0, 0.5, 1.0};
                 break;
                 
-            case 3: // EMERGENCY BRAKE - 紧急制动，保持车道
+            case 4: // EMERGENCY BRAKE - 紧急制动，保持车道
                 d_targets = {-0.5, 0.0, 0.5};
                 break;
                 
@@ -935,19 +935,19 @@ private:
         std::vector<double> time_horizons;
         
         switch(behavior_code_.data) {
-            case 0: // IDLE - 正常规划视野
+            case 1: // Drive - 正常规划视野
                 time_horizons = {2.0, 3.0, 4.0, 5.0, 6.0};
                 break;
                 
-            case 1: // STOP - 较长时间完成停车
+            case 2: // STOP - 较长时间完成停车
                 time_horizons = {3.0, 4.0, 5.0, 6.0};
                 break;
                 
-            case 2: // SLOW DOWN - 中等时间视野
+            case 3: // SLOW DOWN - 中等时间视野
                 time_horizons = {2.0, 3.0, 4.0};
                 break;
                 
-            case 3: // EMERGENCY BRAKE - 短时间快速反应
+            case 4: // EMERGENCY BRAKE - 短时间快速反应
                 time_horizons = {1.0, 1.5, 2.0};
                 break;
                 

@@ -67,6 +67,7 @@ target_link_libraries(local_planner
 ## ===========================
 ## local_planner_frenet
 add_executable(local_planner_frenet src/local_planner_frenet.cpp)
+add dependencies(local planner frenet $I$fPROJECT NAME} EXPORTED TARGETS} $fCatKin EXPORTED TARGETSY)
 target_link_libraries(local_planner_frenet
   ${catkin_LIBRARIES}
 )
