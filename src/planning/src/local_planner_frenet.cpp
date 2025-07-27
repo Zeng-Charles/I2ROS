@@ -90,7 +90,7 @@ public:
         nh_.param("max_speed_", max_speed_, 20.0);
         nh_.param("max_accel_", max_accel_, 5.0);
         nh_.param("lane_width_", lane_width_, 3.5);
-        nh_.param("desired_speed", desired_speed_, 8.0);
+        nh_.param("desired_speed", desired_speed_, 5.0);
         nh_.param("vehicle_length_", vehicle_length_, 4.5);
         nh_.param("vehicle_width_", vehicle_width_, 2.0);
         nh_.param("safe_distance_", safe_distance_, 1.0);
@@ -868,7 +868,7 @@ private:
                 v_targets = {0.0};
                 break;
             case 1: // Drive - 正常行驶
-                v_targets = {5.0};
+                v_targets = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, desired_speed_};
                 break;
                 
             case 2: // STOP - 停车
