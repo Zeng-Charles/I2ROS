@@ -111,7 +111,7 @@ public:
         path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
         speed_pub_ = nh_.advertise<std_msgs::Float32MultiArray>("frenet_planner/planned_speed", 1);
 
-        behavior_code_.data = 1;
+        // behavior_code_.data = 1;
         
         // ===== 初始化新增变量 =====
         has_valid_trajectory_ = false;
@@ -635,6 +635,9 @@ private:
         double obstacle_weight = 10.0;
         
         switch(behavior_code_.data) {
+            case 0: 
+                break;
+
             case 1: // IDLE - 均衡各项成本
                 break;
                 
@@ -744,6 +747,8 @@ private:
     // 根据行为模式获取目标速度
     double getTargetSpeedForBehavior() {
         switch(behavior_code_.data) {
+            case 0:
+                return 0.0;
             case 1: // IDLE
                 return std::min(desired_speed_, max_speed_);
                 
@@ -757,7 +762,7 @@ private:
                 return 0.0;
                 
             default:
-                return max_speed_;
+                return 0.0;
         }
     }
 
@@ -766,6 +771,8 @@ private:
         double cost = 0.0;
         
         switch(behavior_code_.data) {
+            case 0: 
+                break;
             case 1: // Drive - 无额外成本
                 break;
                 
@@ -857,6 +864,9 @@ private:
         std::vector<double> v_targets;
         
         switch(behavior_code_.data) {
+            case 0:
+                v_targets = {0.0};
+                break;
             case 1: // Drive - 正常行驶
                 v_targets = {5.0};
                 break;
@@ -884,7 +894,7 @@ private:
                 break;
                 
             default:
-                v_targets = {3.0, 5.0, 8.0, 10.0};
+                v_targets = {0.0};
                 break;
         }
         
@@ -906,7 +916,10 @@ private:
         std::vector<double> d_targets;
         
         switch(behavior_code_.data) {
-            case 0: // Drive - 正常行驶，允许变道
+            case 0:
+                d_targets = {0.0};
+                break; 
+            case 1: // Drive - 正常行驶，允许变道
                 d_targets = {-0.2, -0.1, 0.0, 0.1, 0.2};
                 break;
                 
@@ -923,7 +936,7 @@ private:
                 break;
                 
             default:
-                d_targets = {-1.0, -0.5, 0.0, 0.5, 1.0};
+                d_targets = {0.0};
                 break;
         }
         
@@ -935,6 +948,9 @@ private:
         std::vector<double> time_horizons;
         
         switch(behavior_code_.data) {
+            case 0:
+                time_horizons = {1.0, 2.0};
+                break;
             case 1: // Drive - 正常规划视野
                 time_horizons = {2.0, 3.0, 4.0, 5.0, 6.0};
                 break;
@@ -952,7 +968,7 @@ private:
                 break;
                 
             default:
-                time_horizons = {2.0, 3.0, 4.0, 5.0};
+                time_horizons = {0.0};
                 break;
         }
         
