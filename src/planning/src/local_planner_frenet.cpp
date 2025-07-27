@@ -72,16 +72,34 @@ class FrenetLocalPlanner {
     double vehicle_width_;   // 车辆宽度
     double safe_distance_;   // 安全距离
 
+    // ===== 新增：规划频率控制和平滑相关变量 =====
+    double planning_frequency_;        // 规划频率 (Hz)
+    ros::Time last_planning_time_;     // 上次规划时间
+    bool has_valid_trajectory_;        // 是否有有效轨迹
+    double trajectory_execution_time_; // 当前轨迹的执行时间
+    PolynomialTrajectory current_trajectory_; // 当前正在执行的轨迹
+    
+    // 平滑参数
+    double max_lateral_deviation_;     // 最大横向偏差阈值
+    double max_speed_change_;          // 最大速度变化阈值
+    double smoothing_weight_;          // 平滑权重
+
 public:
     FrenetLocalPlanner() : nh_("~") {
         nh_.param("dt_", dt_, 0.1);
         nh_.param("max_speed_", max_speed_, 20.0);
         nh_.param("max_accel_", max_accel_, 5.0);
         nh_.param("lane_width_", lane_width_, 3.5);
-        nh_.param("desired_speed", desired_speed_, 15.0);
+        nh_.param("desired_speed", desired_speed_, 8.0);
         nh_.param("vehicle_length_", vehicle_length_, 4.5);
         nh_.param("vehicle_width_", vehicle_width_, 2.0);
-        nh_.param("safe_distance_", safe_distance_, 1.0);    
+        nh_.param("safe_distance_", safe_distance_, 1.0);
+        
+        // ===== 新增参数 =====
+        nh_.param("planning_frequency_", planning_frequency_, 5.0);  // 默认5Hz规划频率
+        nh_.param("max_lateral_deviation_", max_lateral_deviation_, 1.0);  // 最大1米横向偏差
+        nh_.param("max_speed_change_", max_speed_change_, 3.0);  // 最大3m/s速度变化
+        nh_.param("smoothing_weight_", smoothing_weight_, 0.3);  // 平滑权重
 
         pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &FrenetLocalPlanner::poseCallback, this);
         path_sub_ = nh_.subscribe("/global_path", 1, &FrenetLocalPlanner::pathCallback, this);
@@ -94,6 +112,11 @@ public:
         speed_pub_ = nh_.advertise<std_msgs::Float32MultiArray>("frenet_planner/planned_speed", 1);
 
         behavior_code_.data = 0;
+        
+        // ===== 初始化新增变量 =====
+        has_valid_trajectory_ = false;
+        trajectory_execution_time_ = 0.0;
+        last_planning_time_ = ros::Time(0);
     };
 
     void spin(){
@@ -105,7 +128,16 @@ public:
             if(pose_get_ && path_get_ && behavior_get_){
                 // selectShortTermGoal();
                 selectShortTermGoalProgressive();
-                frenetTrajectoryPlanner();
+                
+                // ===== 修改：添加规划频率控制 =====
+                if (shouldReplan()) {
+                    frenetTrajectoryPlanner();
+                    last_planning_time_ = ros::Time::now();
+                } else if (has_valid_trajectory_) {
+                    // 继续执行当前轨迹
+                    executeCurrentTrajectory();
+                }
+                
                 publishLocalPathFromTrajectory();
             }
             
@@ -114,6 +146,76 @@ public:
     }
 
 private:
+    // ===== 新增：判断是否需要重新规划 =====
+    bool shouldReplan() {
+        ros::Time current_time = ros::Time::now();
+        
+        // 检查规划频率
+        double time_since_last_planning = (current_time - last_planning_time_).toSec();
+        if (time_since_last_planning < (1.0 / planning_frequency_)) {
+            return false;
+        }
+        
+        // 如果没有有效轨迹，必须规划
+        if (!has_valid_trajectory_) {
+            return true;
+        }
+        
+        // 检查是否需要紧急重规划
+        if (needEmergencyReplan()) {
+            ROS_WARN("Emergency replanning triggered!");
+            return true;
+        }
+        
+        return true;  // 达到规划频率时进行规划
+    }
+    
+    // ===== 新增：检查是否需要紧急重规划 =====
+    bool needEmergencyReplan() {
+        // 行为状态改变（紧急制动等）
+        static uint8_t last_behavior = behavior_code_.data;
+        if (behavior_code_.data != last_behavior && 
+            (behavior_code_.data == 3 || behavior_code_.data == 1)) {  // 紧急制动或停车
+            last_behavior = behavior_code_.data;
+            return true;
+        }
+        last_behavior = behavior_code_.data;
+        
+        // 检查横向偏差
+        if (has_valid_trajectory_) {
+            double current_yaw = tf::getYaw(current_pose_.pose.orientation);
+            FrenetPoint current_frenet = cartesianToFrenet(
+                current_pose_.pose.position.x, 
+                current_pose_.pose.position.y, 
+                current_yaw, 
+                current_speed_
+            );
+            
+            if (std::abs(current_frenet.d) > max_lateral_deviation_) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    // ===== 新增：执行当前轨迹 =====
+    void executeCurrentTrajectory() {
+        if (!has_valid_trajectory_) return;
+        
+        // 更新轨迹执行时间
+        trajectory_execution_time_ += dt_;
+        
+        // 如果轨迹执行完毕，标记为无效
+        if (trajectory_execution_time_ >= current_trajectory_.duration) {
+            has_valid_trajectory_ = false;
+            return;
+        }
+        
+        // 重新生成当前轨迹的ROS消息
+        convertTrajectoryToMsg(current_trajectory_);
+    }
+
     void poseCallback(const geometry_msgs::PoseStamped::ConstPtr& msg){
         current_pose_ = *msg;
         pose_get_ = true;
@@ -336,21 +438,22 @@ private:
     FrenetPoint cartesianToFrenet(double x, double y, double yaw, double v) {
         FrenetPoint frenet_point;
         
-        // 找到参考线上最近的点
-        double min_dist = 1e6;
+        // 直接使用已经找到的最近点索引
         int closest_idx = nearest_idx_;
         
+        // 步骤1：计算从路径起点(index=0)到最近点的累积弧长s
         frenet_point.s = 0.0;
-        for (int i = nearest_idx_; i < closest_idx && i < global_path_.poses.size() - 1; ++i) {
+        for (int i = 0; i < closest_idx && i < global_path_.poses.size() - 1; ++i) {
             double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
             double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
             frenet_point.s += std::sqrt(dx*dx + dy*dy);
         }
         
+        // 步骤2：获取参考点信息
         double ref_x = 0.0, ref_y = 0.0, ref_yaw = 0.0;
 
         if (closest_idx < global_path_.poses.size() - 1) {
-            // 正常：有下一点
+            // 正常情况：有下一点，可以计算切线方向
             ref_x = global_path_.poses[closest_idx].pose.position.x;
             ref_y = global_path_.poses[closest_idx].pose.position.y;
 
@@ -359,7 +462,7 @@ private:
             ref_yaw = std::atan2(next_y - ref_y, next_x - ref_x);
         }
         else if (closest_idx > 0) {
-            // 已是最后一点 → 用前一段方向当切向
+            // 边界情况：已是最后一点，用前一段的方向
             double prev_x = global_path_.poses[closest_idx - 1].pose.position.x;
             double prev_y = global_path_.poses[closest_idx - 1].pose.position.y;
 
@@ -368,23 +471,35 @@ private:
             ref_yaw = std::atan2(ref_y - prev_y, ref_x - prev_x);
         }
         else {
-            // 只剩一个点，路径退化；把切向设成车辆朝向以避免 NaN
+            // 退化情况：只有一个点，使用车辆朝向
             ref_x = global_path_.poses[closest_idx].pose.position.x;
             ref_y = global_path_.poses[closest_idx].pose.position.y;
             ref_yaw = yaw;
         }
 
-        // ② 现在可以安全计算 d
-        double dx = x - ref_x;
-        double dy = y - ref_y;
-        frenet_point.d = -dx * std::sin(ref_yaw) + dy * std::cos(ref_yaw);
+        // 步骤3：计算到最近点的投影，进一步精确s值
+        double dx_to_closest = x - ref_x;
+        double dy_to_closest = y - ref_y;
+        
+        // 在切线方向上的投影距离
+        double tangent_projection = dx_to_closest * std::cos(ref_yaw) + dy_to_closest * std::sin(ref_yaw);
+        
+        // 更新s值：加上投影距离（可能为负，表示在参考点之前）
+        frenet_point.s += tangent_projection;
 
-        // ③ 计算速度分量
+        // 步骤4：计算横向偏移d（右侧为正）
+        frenet_point.d = -dx_to_closest * std::sin(ref_yaw) + dy_to_closest * std::cos(ref_yaw);
+
+        // 步骤5：计算速度分量
         double heading_error = angles::shortest_angular_distance(ref_yaw, yaw);
-        frenet_point.s_dot  = v * std::cos(heading_error);
-        frenet_point.d_dot  = v * std::sin(heading_error);
+        frenet_point.s_dot = v * std::cos(heading_error);
+        frenet_point.d_dot = v * std::sin(heading_error);
         frenet_point.s_ddot = 0.0;
         frenet_point.d_ddot = 0.0;
+
+        // 调试输出（可选）
+        ROS_DEBUG("Frenet conversion: closest_idx=%d, s=%.2f, d=%.3f, ref_yaw=%.3f", 
+                 closest_idx, frenet_point.s, frenet_point.d, ref_yaw);
 
         return frenet_point;
     }
@@ -393,11 +508,12 @@ private:
     CartesianPoint frenetToCartesian(const FrenetPoint& frenet_point) {
         CartesianPoint cartesian_point;
         
-        // 在参考路径上找到对应的s位置
+        // 在参考路径上找到对应s位置的点
         double accumulated_s = 0.0;
-        int ref_idx = nearest_idx_;
+        int ref_idx = 0;
         
-        for (int i = nearest_idx_; i < short_term_goal_idx_ && i < global_path_.poses.size() - 1; ++i) {
+        // 从路径起点开始累积，找到对应s值的位置
+        for (int i = 0; i < global_path_.poses.size() - 1; ++i) {
             double dx = global_path_.poses[i+1].pose.position.x - global_path_.poses[i].pose.position.x;
             double dy = global_path_.poses[i+1].pose.position.y - global_path_.poses[i].pose.position.y;
             double ds = std::sqrt(dx*dx + dy*dy);
@@ -407,6 +523,12 @@ private:
                 break;
             }
             accumulated_s += ds;
+            
+            // 如果到了最后一段，使用最后一个点
+            if (i == global_path_.poses.size() - 2) {
+                ref_idx = i + 1;
+                break;
+            }
         }
         
         // 参考点位置和航向
@@ -422,14 +544,25 @@ private:
             double seg_len = std::hypot(seg_dx, seg_dy);
 
             if (seg_len > 1e-6) {
-                // 将剩余弧长 Δs 投影到本段切线方向
-                double ratio = (frenet_point.s - accumulated_s) / seg_len;   // ∈ [0,1] 理论值
-                ratio = std::clamp(ratio, 0.0, 1.0);                         // 防止越界
+                // 将剩余弧长投影到本段切线方向
+                double remaining_s = frenet_point.s - accumulated_s;
+                double ratio = remaining_s / seg_len;
+                ratio = std::clamp(ratio, 0.0, 1.0);  // 防止越界
                 ref_x += ratio * seg_dx;
                 ref_y += ratio * seg_dy;
             }
-            // 重新用段向量计算切向航向角
+            // 用段向量计算切向航向角
             ref_yaw = std::atan2(seg_dy, seg_dx);
+        }
+        else if (ref_idx > 0) {
+            // 最后一个点，用前一段的方向
+            double prev_x = global_path_.poses[ref_idx - 1].pose.position.x;
+            double prev_y = global_path_.poses[ref_idx - 1].pose.position.y;
+            ref_yaw = std::atan2(ref_y - prev_y, ref_x - prev_x);
+        }
+        else {
+            // 只有一个点的退化情况
+            ref_yaw = 0.0;
         }
         
         // 转换到笛卡尔坐标系
@@ -484,7 +617,7 @@ private:
         return traj;
     }
 
-    // 评估轨迹成本
+    // ===== 修改：添加平滑成本评估 =====
     double evaluateTrajectory(const PolynomialTrajectory& traj) {
         double cost = 0.0;
         // 分项成本
@@ -493,6 +626,7 @@ private:
         double safety_cost    = 0.0;
         double obstacle_cost  = 0.0;
         double behavior_cost  = 0.0;
+        double smoothing_cost = 0.0;  // 新增平滑成本
         
         // 根据行为模式调整成本权重
         double comfort_weight = 1.0;
@@ -528,6 +662,40 @@ private:
         
         const double w = dt_; 
 
+        // ===== 新增：计算与当前轨迹的平滑成本 =====
+        if (has_valid_trajectory_) {
+            // 比较新轨迹与当前轨迹在初始时刻的差异
+            FrenetPoint new_start, current_start;
+            
+            // 新轨迹的起始状态
+            new_start.s = evaluatePolynomial(traj.s_coeffs, 0);
+            new_start.d = evaluatePolynomial(traj.d_coeffs, 0);
+            new_start.s_dot = evaluatePolynomialDerivative(traj.s_coeffs, 0, 1);
+            new_start.d_dot = evaluatePolynomialDerivative(traj.d_coeffs, 0, 1);
+            
+            // 当前轨迹在执行时间点的状态
+            double current_time = std::min(trajectory_execution_time_, current_trajectory_.duration);
+            current_start.s = evaluatePolynomial(current_trajectory_.s_coeffs, current_time);
+            current_start.d = evaluatePolynomial(current_trajectory_.d_coeffs, current_time);
+            current_start.s_dot = evaluatePolynomialDerivative(current_trajectory_.s_coeffs, current_time, 1);
+            current_start.d_dot = evaluatePolynomialDerivative(current_trajectory_.d_coeffs, current_time, 1);
+            
+            // 计算状态差异
+            double lateral_diff = std::abs(new_start.d - current_start.d);
+            double speed_diff = std::abs(new_start.s_dot - current_start.s_dot);
+            
+            // 平滑成本：鼓励与当前轨迹的连续性
+            smoothing_cost = smoothing_weight_ * (lateral_diff * 100.0 + speed_diff * 50.0);
+            
+            // 如果差异过大，给予重罚
+            if (lateral_diff > max_lateral_deviation_) {
+                smoothing_cost += 500.0;
+            }
+            if (speed_diff > max_speed_change_) {
+                smoothing_cost += 300.0;
+            }
+        }
+
         for (double t = 0; t <= traj.duration; t += dt_) {
             // 计算当前时刻的状态
             FrenetPoint fp;
@@ -562,11 +730,13 @@ private:
             // 行为特定成本
             behavior_cost += evaluateBehaviorSpecificCost(fp, t) * w;
         }
+        
         cost = comfort_weight * comfort_cost + 
                efficiency_weight * efficiency_cost + 
                safety_weight * safety_cost + 
                obstacle_weight * obstacle_cost +
-               behavior_cost;
+               behavior_cost + 
+               smoothing_cost;  // 新增平滑成本
         
         return cost;
     }
@@ -789,9 +959,8 @@ private:
         return time_horizons;
     }
 
-    // 主要的Frenet轨迹规划函数
-    void frenetTrajectoryPlanner() {
-        // 获取当前车辆的Frenet状态
+    // ===== 修改：获取平滑的初始状态 =====
+    FrenetPoint getSmoothedInitialState() {
         double current_yaw = tf::getYaw(current_pose_.pose.orientation);
         FrenetPoint current_frenet = cartesianToFrenet(
             current_pose_.pose.position.x, 
@@ -799,6 +968,39 @@ private:
             current_yaw, 
             current_speed_
         );
+        
+        // 如果有当前轨迹，则使用轨迹上的状态作为起始点
+        if (has_valid_trajectory_ && trajectory_execution_time_ < current_trajectory_.duration) {
+            FrenetPoint trajectory_state;
+            double t = trajectory_execution_time_;
+            
+            trajectory_state.s = evaluatePolynomial(current_trajectory_.s_coeffs, t);
+            trajectory_state.d = evaluatePolynomial(current_trajectory_.d_coeffs, t);
+            trajectory_state.s_dot = evaluatePolynomialDerivative(current_trajectory_.s_coeffs, t, 1);
+            trajectory_state.d_dot = evaluatePolynomialDerivative(current_trajectory_.d_coeffs, t, 1);
+            trajectory_state.s_ddot = evaluatePolynomialDerivative(current_trajectory_.s_coeffs, t, 2);
+            trajectory_state.d_ddot = evaluatePolynomialDerivative(current_trajectory_.d_coeffs, t, 2);
+            
+            // 混合当前状态和轨迹状态，以实现平滑过渡
+            double blend_factor = 0.7;  // 70%使用轨迹状态，30%使用实际状态
+            FrenetPoint blended_state;
+            blended_state.s = blend_factor * trajectory_state.s + (1.0 - blend_factor) * current_frenet.s;
+            blended_state.d = blend_factor * trajectory_state.d + (1.0 - blend_factor) * current_frenet.d;
+            blended_state.s_dot = blend_factor * trajectory_state.s_dot + (1.0 - blend_factor) * current_frenet.s_dot;
+            blended_state.d_dot = blend_factor * trajectory_state.d_dot + (1.0 - blend_factor) * current_frenet.d_dot;
+            blended_state.s_ddot = trajectory_state.s_ddot;  // 加速度主要依赖轨迹
+            blended_state.d_ddot = trajectory_state.d_ddot;
+            
+            return blended_state;
+        }
+        
+        return current_frenet;
+    }
+
+    // ===== 修改：主要的Frenet轨迹规划函数 =====
+    void frenetTrajectoryPlanner() {
+        // 获取平滑的初始状态
+        FrenetPoint current_frenet = getSmoothedInitialState();
         
         std::vector<PolynomialTrajectory> candidate_trajectories;
         
@@ -843,6 +1045,11 @@ private:
             ROS_WARN("No suitable trajectory found, using emergency trajectory");
             generateEmergencyTrajectory();
         } else {
+            // ===== 新增：更新当前轨迹和状态 =====
+            current_trajectory_ = *best_traj;
+            has_valid_trajectory_ = true;
+            trajectory_execution_time_ = 0.0;  // 重置执行时间
+            
             // 转换为ROS消息格式
             convertTrajectoryToMsg(*best_traj);
         }
@@ -875,6 +1082,9 @@ private:
             
             local_trajectory_.trajectoryPoint.push_back(traj_point);
         }
+        
+        // ===== 新增：更新应急轨迹状态 =====
+        has_valid_trajectory_ = false;  // 应急轨迹不算有效轨迹
         
         trajectory_pub_.publish(local_trajectory_);
     }
