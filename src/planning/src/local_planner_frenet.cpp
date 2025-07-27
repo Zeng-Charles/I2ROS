@@ -103,7 +103,7 @@ public:
 
         pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &FrenetLocalPlanner::poseCallback, this);
         path_sub_ = nh_.subscribe("/global_path", 1, &FrenetLocalPlanner::pathCallback, this);
-        behavior_sub_ = nh_.subscribe("decision_maker/BehaviorCommand", 1, &FrenetLocalPlanner::behaviorCallback, this);
+        behavior_sub_ = nh_.subscribe("/behavior_command", 1, &FrenetLocalPlanner::behaviorCallback, this);
         costmap_sub_ = nh_.subscribe("/projected_map", 1, &FrenetLocalPlanner::costmapCallback, this);
         twist_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, &FrenetLocalPlanner::twistCallback, this);
 
