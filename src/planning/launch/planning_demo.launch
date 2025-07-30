@@ -1,56 +1,61 @@
 <launch>
-      <node pkg="simulation" type="JSON_param_reader" name="JSON_param_reader" output="screen"/>
-      <node pkg="simulation" type="unity_TCP_stream_receiver" name="Unity_ROS_message_Rx" output="screen"/>
-      <node pkg="simulation" type="ROS_command_transmitter" name="ROS_Unity_command_Tx" output="screen"/>
-      <node pkg="simulation" type="run_unity.sh" name="unity_sim" output="screen" />
+  <node pkg="simulation" type="JSON_param_reader" name="JSON_param_reader" output="screen"/>
+  <node pkg="simulation" type="unity_TCP_stream_receiver" name="Unity_ROS_message_Rx" output="screen"/>
+  <node pkg="simulation" type="ROS_command_transmitter" name="ROS_Unity_command_Tx" output="screen"/>
+  <node pkg="simulation" type="run_unity.sh" name="unity_sim" output="screen" />
 
-      <node pkg="decision_maker"
-            type="decision_node_simplified.py"
-            name="decision_node_simplified"
-            output="screen" >
-      </node>
+  <node pkg="decision_maker"
+        type="decision_node_simplified.py"
+        name="decision_node_simplified"
+        output="screen" >
+  </node>
 
+  <node pkg="nodelet" type="nodelet" name="nodelet_manager" args="manager" />
+  <node pkg="nodelet" type="nodelet" name="nodelet1"
+        args="load depth_image_proc/point_cloud_xyz nodelet_manager">
+    <remap from="camera_info" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/camera_info"/>
+    <remap from="image_rect" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/image_raw"/>
+    <remap from="points" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
+  </node>
 
-      <node pkg="nodelet" type="nodelet" name="nodelet_manager" args="manager" />
-      <node pkg="nodelet" type="nodelet" name="nodelet1"
-                  args="load depth_image_proc/point_cloud_xyz nodelet_manager">
-            <remap from="camera_info" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/camera_info"/>
-            <remap from="image_rect" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/image_raw"/>
-            <remap from="points" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
-      </node>
+  <node pkg="octomap_server" type="octomap_server_node" name="octomap_server" output="screen">
+    <param name="frame_id" value="world"/>
+    <param name="resolution" value="0.1"/>
+    <remap from="cloud_in" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
+    <remap from="projected_map" to="/perception/octomap/projected_map"/>
+    <param name="publish_octomap_full" value="true"/>
+    <param name="publish_2d_map" value="true"/>
+    <param name="latch" value="true"/>
+  </node>
 
-      <node pkg="octomap_server" type="octomap_server_node" name="octomap_server" output="screen">
-            <param name="frame_id" value="world"/>
-            <param name="resolution" value="0.1"/>
-            <remap from="cloud_in" to="/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points"/>
-            <remap from="projected_map" to="/perception/octomap/projected_map"/>
-            <param name="publish_octomap_full" value="true"/>
-            <param name="publish_2d_map" value="true"/>
-            <param name="latch" value="true"/>
-      </node>
+  <node pkg="simulation" type="recognition" name="recognition" output="screen"/>
 
-      <node pkg="simulation" type="recognition" name="recognition" output="screen"/>
+  <arg name="yaml_file" default="$(find planning)/config/waypoints.yaml"/>
+  <node pkg="planning" type="path_loader" name="path_loader" output="screen">
+    <param name="yaml_file" value="$(arg yaml_file)" />
+  </node>
 
-      <arg name="yaml_file" default="$(find planning)/config/waypoints.yaml"/>
-      <node pkg="planning" type="path_loader" name="path_loader" output="screen">
-            <param name="yaml_file" value="$(arg yaml_file)" />
-      </node>
+  <node pkg="planning" type="path_planner" name="path_planner" output="screen"/>
+  <!-- <node pkg="planning" type="local_planner" name="local_planner" output="screen"/> -->
+  <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen"/>
+  <!-- <node pkg="planning" type="local_planner_new" name="local_planner_new" output="screen"> -->
+  <!--node pkg="dummy_controller" type="pidController" name="pidController" output="screen"--> 
 
-      <node pkg="planning" type="path_planner" name="path_planner" output="screen"/>
-      <!-- <node pkg="planning" type="local_planner" name="local_planner" output="screen"/> -->
-      <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen"/>
-      <!-- <node pkg="planning" type="local_planner_new" name="local_planner_new" output="screen"> -->
-      <node pkg="dummy_controller" type="pidController" name="pidController" output="screen">
-            <param name="kp_speed" value="10"/>
-            <param name="ki_speed" value="0.0"/>
-            <param name="kd_speed" value="0.1"/>
-            <param name="kp_steering" value="0.5"/>
-            <param name="ki_steering" value="0.0"/>
-            <param name="kd_steering" value="0.1"/>
-            <param name="loop_dt" value="0.02"/>
-            <param name="lookahead_time" value="0.1"/>
-      </node>
-      <!-- rviz -->
-      <node name="rviz" pkg="rviz" type="rviz" args="-d $(find planning)/config/planning_demo.rviz" output="screen"/>
+  <!-- 加载控制器参数 -->
+  <rosparam file="$(find dummy_controller)/config/mpc_params.yaml" command="load"/>
 
+  <!-- 修复标签错误：控制器节点 -->
+  <node pkg="dummy_controller" type="mpc_controller_node" name="mpc_controller_node" output="screen">
+    <param name="kp_speed" value="2.5"/>
+    <param name="ki_speed" value="0.02"/>
+    <param name="kd_speed" value="0.2"/>
+    <param name="kp_steering" value="0.5"/>
+    <param name="ki_steering" value="0.0"/>
+    <param name="kd_steering" value="0.1"/>
+    <param name="loop_dt" value="0.02"/>
+    <param name="lookahead_time" value="0.1"/>
+  </node>
+
+  <!-- rviz 可视化 -->
+  <node name="rviz" pkg="rviz" type="rviz" args="-d $(find planning)/config/planning_demo.rviz" output="screen"/>
 </launch>
