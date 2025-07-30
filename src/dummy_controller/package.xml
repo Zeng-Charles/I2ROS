@@ -2,49 +2,71 @@
 <package format="2">
   <name>dummy_controller</name>
   <version>0.0.1</version>
-  <description>The MPC-based controller node for autonomous vehicle</description>
+  <description>Modular Path Controller with intelligent algorithm selection for autonomous vehicle</description>
 
   <maintainer email="jizhou.cheng@tum.de">Jizhou Cheng</maintainer>
   <license>MIT</license>
 
-  <!-- Build dependencies -->
+  <!-- Build dependencies - Core requirements -->
   <buildtool_depend>catkin</buildtool_depend>
 
+  <!-- ROS Core Dependencies (Always Required) -->
   <build_depend>roscpp</build_depend>
   <build_depend>std_msgs</build_depend>
   <build_depend>geometry_msgs</build_depend>
   <build_depend>nav_msgs</build_depend>
+  <build_depend>tf</build_depend>
   <build_depend>simulation</build_depend>
+  <build_depend>planning</build_depend>
+  <build_depend>message_generation</build_depend>
+  <build_depend>message_runtime</build_depend>
+
+  <!-- Math Dependencies (Always Required) -->
+  <build_depend>eigen</build_depend>
+
+  <!-- Advanced MPC Dependencies (Optional - Auto-detected) -->
+  <!-- These are now optional and will be auto-detected by CMake -->
+  <!-- If available: Enables full MPC + PID functionality -->
+  <!-- If not available: Uses lightweight PID-only mode -->
+  <!--
   <build_depend>osqp</build_depend>
   <build_depend>osqp-eigen</build_depend>
-  <build_depend>eigen</build_depend>
-  <build_depend>message_generation</build_depend>
-  <build_depend>planning</build_depend>
+  -->
 
-  <!-- Build export dependencies -->
+  <!-- Build export dependencies - Core requirements -->
   <build_export_depend>roscpp</build_export_depend>
   <build_export_depend>std_msgs</build_export_depend>
   <build_export_depend>geometry_msgs</build_export_depend>
   <build_export_depend>nav_msgs</build_export_depend>
   <build_export_depend>simulation</build_export_depend>
+  <build_export_depend>planning</build_export_depend>
+  <build_export_depend>eigen</build_export_depend>
+
+  <!-- Optional MPC export dependencies (auto-detected) -->
+  <!--
   <build_export_depend>osqp</build_export_depend>
   <build_export_depend>osqp-eigen</build_export_depend>
-  <build_export_depend>eigen</build_export_depend>
-  <build_export_depend>planning</build_export_depend>
+  -->
 
-  <!-- Execution dependencies -->
+  <!-- Execution dependencies - Core requirements -->
   <exec_depend>roscpp</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>tf</exec_depend>
   <exec_depend>simulation</exec_depend>
+  <exec_depend>planning</exec_depend>
+  <exec_depend>message_runtime</exec_depend>
+  <exec_depend>eigen</exec_depend>
+
+  <!-- Visualization dependencies -->
+  <exec_depend>rviz</exec_depend>
+
+  <!-- Optional MPC runtime dependencies (auto-detected) -->
+  <!--
   <exec_depend>osqp</exec_depend>
   <exec_depend>osqp-eigen</exec_depend>
-  <exec_depend>eigen</exec_depend>
-  <exec_depend>message_runtime</exec_depend>
-  <exec_depend>rviz</exec_depend>
-  <exec_depend>planning</exec_depend>
-
+  -->
 
   <export>
     <build_type>catkin</build_type>
