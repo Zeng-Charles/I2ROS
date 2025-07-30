@@ -58,13 +58,6 @@ target_link_libraries(path_planner
 )
 
 ## ===========================
-## local_planner
-add_executable(local_planner src/local_planner.cpp src/hybrid_astar.cpp)
-target_link_libraries(local_planner
-  ${catkin_LIBRARIES}
-)
-
-## ===========================
 ## local_planner_frenet
 add_executable(local_planner_frenet src/local_planner_frenet.cpp)
 add_dependencies(local_planner_frenet ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
