@@ -54,9 +54,6 @@ find_package(catkin REQUIRED COMPONENTS
 add_message_files(
   FILES
   BehaviorCommand.msg
-  TrafficLightStatus.msg
-  FrontVehicleStatus.msg
-  SemanticDepthInfo.msg
 )
 
 

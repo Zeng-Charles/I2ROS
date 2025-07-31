@@ -1,5 +1,0 @@
-Header header
-bool red_light_detected
-float32 red_light_distance
-bool vehicle_detected
-float32 vehicle_distance
