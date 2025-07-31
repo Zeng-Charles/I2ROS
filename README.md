@@ -19,3 +19,8 @@ catkin build
 source devel/setup.bash
 roslaunch planning planning_demo.launch
 ```
+
+If need, you can monitor the specific control instructions to see control details:
+```bash
+rostopic echo /behavior_command
+```
