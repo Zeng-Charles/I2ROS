@@ -19,7 +19,7 @@ public:
         pnh_.param<std::string>("yaml_file", yaml_file_, "waypoints.yaml");
         ROS_INFO_STREAM("yaml_file_: " << yaml_file_);
 
-        path_pub_ = nh_.advertise<nav_msgs::Path>("/desired_path", 1, true);
+        path_pub_ = nh_.advertise<nav_msgs::Path>("/planning/desired_path", 1, true);
 
         loadPath();
 

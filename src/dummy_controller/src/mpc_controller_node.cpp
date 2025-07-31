@@ -507,7 +507,7 @@
      // ROS communication setup
      ros::Subscriber pose_sub = nh.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, poseCallback);
      ros::Subscriber twist_sub = nh.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, twistCallback);
-     ros::Subscriber traj_sub = nh.subscribe("/local_trajectory", 1, trajectoryCallback);
+     ros::Subscriber traj_sub = nh.subscribe("/planning/local_trajectory", 1, trajectoryCallback);
      ros::Subscriber behavior_sub = nh.subscribe("/behavior_code", 1, behaviorCallback);
  
      ros::Publisher cmd_pub = nh.advertise<simulation::VehicleControl>("/car_command", 1);

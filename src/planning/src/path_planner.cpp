@@ -16,8 +16,8 @@ class PathPlanner{
     public:
 
     PathPlanner(){
-        desired_path_sub_  = nh_.subscribe("/desired_path",1 , &PathPlanner::pathCallback, this);
-        path_pub_ = nh_.advertise<nav_msgs::Path>("/global_path", 1 );
+        desired_path_sub_  = nh_.subscribe("/planning/desired_path",1 , &PathPlanner::pathCallback, this);
+        path_pub_ = nh_.advertise<nav_msgs::Path>("/planning/global_path", 1 );
 
     };
 
