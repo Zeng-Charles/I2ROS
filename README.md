@@ -24,3 +24,30 @@ If need, you can monitor the specific control instructions to see control detail
 ```bash
 rostopic echo /behavior_command
 ```
+
+## Decision Making Module
+
+This module determines the vehicle’s driving behavior (DRIVE, STOP, IDLE) based on traffic light signals.
+
+**Node:** `/simple_decision_node`  
+**Launches automatically with:** `planning_demo.launch`
+
+### Input  
+- **Topic:** `/traffic_light/state`  
+  **Type:** `std_msgs/String`  
+  **Content:** `"red"`, `"green"`, or `"none"`
+
+### Output  
+- **Topic:** `/behavior_command`  
+  **Type:** `std_msgs/UInt8`  
+  **Content:**  
+  - `0`: IDLE  
+  - `1`: DRIVE  
+  - `2`: STOP
+
+### Technical Details  
+- Uses counters and thresholds to reduce sensor noise:  
+  - `red_threshold = 10`  
+  - `green_threshold = 5`  
+  - `none_threshold = 100`
+- Resets counters after state transition to prevent oscillation
