@@ -86,3 +86,48 @@ Waypoint Recorder → waypoints.yaml → Path Loader → Path Planner → Local 
 2. **Path Loading**: Global path initialization from waypoints
 3. **Path Smoothing**: Spline-based path optimization
 4. **Local Planning**: Real-time Frenet-based trajectory generation
+
+# Control Module
+
+The Control module implements a **Modular Path Controller (MPC)** that provides robust vehicle control with intelligent behavior integration for autonomous driving.
+
+**Node:** `/mpc_controller_node`
+
+**Package:** `dummy_controller`
+
+**Launches automatically with:** `planning_demo.launch`
+
+## Input
+- **Topic:** `/Unity_ROS_message_Rx/OurCar/CoM/pose`
+**Type:** `geometry_msgs/PoseStamped`
+**Content:** Vehicle position and orientation
+
+- **Topic:** `/Unity_ROS_message_Rx/OurCar/CoM/twist`
+**Type:** `geometry_msgs/TwistStamped`
+**Content:** Vehicle velocity and angular rate
+
+- **Topic:** `/local_trajectory`
+**Type:** `planning/trajectory`
+**Content:** Reference trajectory from local planner
+
+- **Topic:** `/behavior_command`
+**Type:** `std_msgs/UInt8`
+**Content:** Behavior state from decision module (IDLE, DRIVE, STOP, etc.)
+
+## Output
+- **Topic:** `/car_command`
+**Type:** `simulation/VehicleControl`
+**Content:** Throttle, brake, and steering commands for vehicle control
+
+- **Topic:** `/mpc_ref_traj`
+**Type:** `nav_msgs/Path`
+**Content:** Predicted trajectory for visualization
+
+## Technical Details
+- Features dual-algorithm architecture: PID mode (default) and optional MPC mode
+- Integrates with behavior planning for traffic light compliance and emergency braking
+- Implements multi-range turn detection and physics-based speed planning
+- Includes cross-platform performance adaptation and anti-oscillation control
+- Provides real-time monitoring and comprehensive safety features
+
+**For detailed technical specifications, configuration parameters, and debugging instructions, see the complete documentation in the `dummy_controller` package README.**
