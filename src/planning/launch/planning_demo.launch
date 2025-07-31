@@ -37,11 +37,9 @@
       </node>
 
       <node pkg="planning" type="path_planner" name="path_planner" output="screen"/>
-      <!-- <node pkg="planning" type="local_planner" name="local_planner" output="screen"/> -->
       <node pkg="planning" type="local_planner_frenet" name="local_planner_frenet" output="screen">
             <param name="desired_speed" value="5.0" />
       </node>
-      <!-- <node pkg="planning" type="local_planner_new" name="local_planner_new" output="screen"> -->
       <!--node pkg="dummy_controller" type="pidController" name="pidController" output="screen"-->
 
       <rosparam file="$(find dummy_controller)/config/mpc_params.yaml" command="load"/>

@@ -64,3 +64,8 @@ add_dependencies(local_planner_frenet ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catk
 target_link_libraries(local_planner_frenet
   ${catkin_LIBRARIES}
 )
+
+catkin_install_python(PROGRAMS
+  scripts/simple_trajectory_plotter.py
+  DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
