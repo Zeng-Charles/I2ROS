@@ -28,12 +28,8 @@
  #include <planning/trajectory.h>
  #include <planning/trajectoryPoint.h>
  
- // Modular design: Support both PID and MPC algorithms
- // MPC support automatically enabled if dependencies are found during build
- 
- #ifdef USE_MPC_CONTROLLER
+ // ALWAYS include the header for normalizeAngle function
  #include "dummy_controller/mpc_controller.h"
- #endif
  
  // Recovery time parameters (based on 50Hz control frequency) - REDUCED
  const int NORMAL_RECOVERY_FRAMES = 25;     // 0.5 seconds (was 2.5s)
@@ -168,11 +164,6 @@
      double max_curvature;
      double min_distance_to_turn;
  };
- 
- // ============================================================================
- // UTILITY FUNCTIONS
- // ============================================================================
- // Note: normalizeAngle() is defined in mpc_controller.h to avoid redefinition
  
  // ============================================================================
  // CORE FUNCTION 1: TRAJECTORY ANALYSIS AND TURN DETECTION
