@@ -102,14 +102,14 @@ public:
         nh_.param("smoothing_weight_", smoothing_weight_, 0.3);  // 平滑权重
 
         pose_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, &FrenetLocalPlanner::poseCallback, this);
-        path_sub_ = nh_.subscribe("/global_path", 1, &FrenetLocalPlanner::pathCallback, this);
+        path_sub_ = nh_.subscribe("/planning/global_path", 1, &FrenetLocalPlanner::pathCallback, this);
         behavior_sub_ = nh_.subscribe("/behavior_command", 1, &FrenetLocalPlanner::behaviorCallback, this);
-        costmap_sub_ = nh_.subscribe("/projected_map", 1, &FrenetLocalPlanner::costmapCallback, this);
+        costmap_sub_ = nh_.subscribe("/perception/octomap/projected_map", 1, &FrenetLocalPlanner::costmapCallback, this);
         twist_sub_ = nh_.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, &FrenetLocalPlanner::twistCallback, this);
 
-        trajectory_pub_ = nh_.advertise<planning::trajectory>("/local_trajectory", 1);
-        path_pub_ = nh_.advertise<nav_msgs::Path>("/local_path", 1);
-        speed_pub_ = nh_.advertise<std_msgs::Float32MultiArray>("frenet_planner/planned_speed", 1);
+        trajectory_pub_ = nh_.advertise<planning::trajectory>("/planning/local_trajectory", 1);
+        path_pub_ = nh_.advertise<nav_msgs::Path>("/planning/local_path", 1);
+        speed_pub_ = nh_.advertise<std_msgs::Float32MultiArray>("/planningfrenet_planner/planned_speed", 1);
 
         // behavior_code_.data = 1;
         

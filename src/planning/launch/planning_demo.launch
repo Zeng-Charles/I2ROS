@@ -31,7 +31,7 @@
 
       <node pkg="simulation" type="recognition" name="recognition" output="screen"/>
 
-      <arg name="yaml_file" default="$(find planning)/config/waypoints.yaml"/>
+      <arg name="yaml_file" default="$(find planning)/config/waypoints1.yaml"/>
       <node pkg="planning" type="path_loader" name="path_loader" output="screen">
             <param name="yaml_file" value="$(arg yaml_file)" />
       </node>
