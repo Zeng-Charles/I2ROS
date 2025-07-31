@@ -5,7 +5,7 @@
  * This implementation provides MPC functionality when OSQP dependencies are available.
  * When dependencies are not found, provides stub implementation to maintain compatibility.
  * 
- * @author Jizhou Cheng Team12
+ * @author Jizhou Cheng team12
  * @date 07.2025
  */
 

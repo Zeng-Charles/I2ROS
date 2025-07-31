@@ -11,21 +11,22 @@
 
  #pragma once
 
- // Only compile MPC controller when dependencies are available
- #ifdef USE_MPC_CONTROLLER
- 
- #include <Eigen/Dense>
- #include <OsqpEigen/OsqpEigen.h>
  #include <vector>
  #include <iostream>
  #include <cmath>
  
- // Angle normalization utility function [-pi, pi]
+ // Angle normalization utility function [-pi, pi] - Always available
  inline double normalizeAngle(double angle) {
      while (angle > M_PI) angle -= 2.0 * M_PI;
      while (angle < -M_PI) angle += 2.0 * M_PI;
      return angle;
  }
+ 
+ // Only compile MPC controller when dependencies are available
+ #ifdef USE_MPC_CONTROLLER
+ 
+ #include <Eigen/Dense>
+ #include <OsqpEigen/OsqpEigen.h>
  
  /**
   * @class MPCController
@@ -94,20 +95,6 @@
  // FALLBACK INTERFACE - When MPC dependencies are not available
  // ============================================================================
  
- #include <vector>
- #include <iostream>
- #include <cmath>
- 
- /**
-  * @brief Angle normalization utility function [-pi, pi]
-  * Available even when MPC dependencies are missing
-  */
- inline double normalizeAngle(double angle) {
-     while (angle > M_PI) angle -= 2.0 * M_PI;
-     while (angle < -M_PI) angle += 2.0 * M_PI;
-     return angle;
- }
- 
  /**
   * @class MPCController
   * @brief Stub implementation when MPC dependencies are not available
@@ -120,28 +107,19 @@
      /**
       * @brief Stub constructor - logs dependency warning
       */
-     MPCController(int N = 10, double dt = 0.05, double L = 2.5) 
-         : N_(N), dt_(dt), L_(L) {
-         std::cout << "[MPC] Warning: MPC Controller stub - OSQP dependencies not available" << std::endl;
-         std::cout << "[MPC] Falling back to PID control mode" << std::endl;
-     }
+     MPCController(int N = 10, double dt = 0.05, double L = 2.5);
  
      /**
       * @brief Stub solve method - returns zero control
       * @return Zero control vector (safe fallback)
       */
      std::vector<double> solve(const std::vector<double>& x0,
-                              const std::vector<std::vector<double>>& ref_traj) {
-         std::cout << "[MPC] Warning: MPC solve() called but dependencies not available" << std::endl;
-         return {0.0, 0.0}; // Safe zero control
-     }
+                              const std::vector<std::vector<double>>& ref_traj);
  
      /**
       * @brief Stub weight setting method
       */
-     void setWeights(const std::vector<double>& Q_flat, const std::vector<double>& R_flat) {
-         std::cout << "[MPC] Warning: MPC setWeights() called but dependencies not available" << std::endl;
-     }
+     void setWeights(const std::vector<double>& Q_flat, const std::vector<double>& R_flat);
  
      // Accessor methods (still functional)
      int getPredictionHorizon() const { return N_; }
