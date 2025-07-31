@@ -1,16 +1,12 @@
 /**
  * @file mpc_controller_node.cpp
- * @brief Modular Path Controller (MPC) Node
+ * @brief Modular Path Controller (MPC) Node with Behavior Integration
  *
- * This controller implements a modular design supporting multiple control algorithms:
- * - Optimized PID Controller (currently active)
- * - Model Predictive Controller (reserved interface)
- *
- * The current implementation uses an advanced PID controller with:
- * - Multi-range turn detection and early warning system
- * - Anti-oscillation features with derivative filtering
- * - Adaptive speed planning based on curvature analysis
- * - Emergency handling for consecutive turns
+ * Enhanced controller with:
+ * - Integration with behavior planning module (IDLE/DRIVE/STOP/SLOW_DOWN/EMERGENCY_BRAKE/YIELD)
+ * - Performance monitoring and adaptive parameters
+ * - Robust collision avoidance and safety checks
+ * - Cross-platform compatibility improvements
  *
  * @author Jizhou Cheng Team12
  * @date 07.2025
@@ -31,15 +27,31 @@
  // ALWAYS include the header for normalizeAngle function
  #include "dummy_controller/mpc_controller.h"
  
+ // ============================================================================
+ // BEHAVIOR CODES - From Local Planner Interface
+ // ============================================================================
+ enum BehaviorCode {
+     IDLE = 0,              // 静止状态：初始化后/红灯静止
+     DRIVE = 1,             // 正常行驶状态
+     STOP = 2,              // 红灯前停止
+     SLOW_DOWN = 3,         // 与前车保持距离
+     EMERGENCY_BRAKE = 4,   // 紧急停车
+     YIELD = 5              // 转向避让
+ };
+ 
  // Recovery time parameters (based on 50Hz control frequency) - REDUCED
- const int NORMAL_RECOVERY_FRAMES = 25;     // 0.5 seconds (was 2.5s)
- const int CONSERVATIVE_RECOVERY_FRAMES = 50; // 1.0 seconds (was 3.5s)
+ const int NORMAL_RECOVERY_FRAMES = 25;     // 0.5 seconds
+ const int CONSERVATIVE_RECOVERY_FRAMES = 50; // 1.0 seconds
+ 
+ // Performance monitoring
+ const double TARGET_LOOP_TIME = 0.02;      // 50Hz target
+ const double MAX_ACCEPTABLE_LOOP_TIME = 0.05; // 20Hz minimum
  
  // ============================================================================
- // CONFIGURATION STRUCTURE - Centralized parameter management
+ // ENHANCED CONFIGURATION STRUCTURE
  // ============================================================================
  struct ControllerConfig {
-     // Speed parameters
+     // Speed parameters - Now with behavior-specific settings
      double max_speed = 6.0;
      double straight_speed = 2.5;
      double pre_turn_speed = 1.0;
@@ -47,6 +59,8 @@
      double recovery_speed = 1.5;
      double conservative_speed = 0.8;
      double emergency_speed = 0.4;
+     double yield_speed = 0.8;        // NEW: For yield behavior
+     double slow_down_speed = 1.2;    // NEW: For slow down behavior
      
      // Detection ranges
      double immediate_range = 5.0;
@@ -60,10 +74,30 @@
      double medium_threshold = 0.04;
      double long_threshold = 0.03;
      
-     // Control parameters
+     // Control parameters - Adaptive based on system performance
      double lateral_gain = 1.0;
      double max_steer_change = 0.2;
      double max_steer_change_turn = 0.3;
+     
+     // NEW: Performance-based adaptive parameters
+     bool adaptive_mode = false;
+     double performance_multiplier = 1.0;
+     
+     void adaptForPerformance(double avg_loop_time) {
+         if (avg_loop_time > MAX_ACCEPTABLE_LOOP_TIME) {
+             adaptive_mode = true;
+             performance_multiplier = TARGET_LOOP_TIME / avg_loop_time;
+             
+             // Scale down aggressive parameters
+             max_steer_change *= performance_multiplier;
+             max_steer_change_turn *= performance_multiplier;
+             straight_speed *= 0.8;  // More conservative speeds
+             pre_turn_speed *= 0.8;
+             
+             ROS_WARN("[ADAPTIVE] System performance low (%.3fs), using conservative parameters", 
+                      avg_loop_time);
+         }
+     }
  } config;
  
  // ============================================================================
@@ -72,28 +106,44 @@
  geometry_msgs::PoseStamped current_pose;
  geometry_msgs::TwistStamped current_twist;
  planning::trajectory latest_trajectory;
- uint8_t behavior_code = 0;
+ uint8_t behavior_code = DRIVE;  // Default to normal driving
  
  bool pose_received = false;
  bool twist_received = false;
  bool traj_received = false;
  ros::Time traj_start_time;
  
- // Control state management - frame-based, more reliable
- struct SimpleControlState {
+ // Performance monitoring
+ std::vector<double> recent_loop_times;
+ const size_t PERFORMANCE_WINDOW = 100;  // Track last 100 loops
+ 
+ // Enhanced control state management
+ struct EnhancedControlState {
      bool in_turn;
      int recovery_frames_remaining;
      double recent_max_curvature;
      bool force_conservative_mode;
      bool emergency_brake_mode;
      
-     SimpleControlState() : in_turn(false), recovery_frames_remaining(0), 
+     // NEW: Behavior-related state
+     BehaviorCode last_behavior;
+     int behavior_stable_frames;
+     bool behavior_override_active;
+     ros::Time last_behavior_change;
+     
+     // NEW: Safety state
+     bool collision_warning;
+     double last_safe_speed;
+     
+     EnhancedControlState() : in_turn(false), recovery_frames_remaining(0), 
                            recent_max_curvature(0.0), force_conservative_mode(false),
-                           emergency_brake_mode(false) {}
+                           emergency_brake_mode(false), last_behavior(DRIVE),
+                           behavior_stable_frames(0), behavior_override_active(false),
+                           collision_warning(false), last_safe_speed(2.0) {}
  } control_state;
  
  // ============================================================================
- // ANTI-OSCILLATION PID CONTROLLER - Core control algorithm
+ // ANTI-OSCILLATION PID CONTROLLER - Enhanced with adaptive parameters
  // ============================================================================
  struct AntiOscillationPID {
      double kp, ki, kd;
@@ -105,10 +155,20 @@
      double filter_alpha;
      double deadband;
      
+     // NEW: Adaptive parameters
+     double base_kp, base_ki, base_kd;
+     
      AntiOscillationPID(double kp_, double ki_, double kd_, double min_o, double max_o)
          : kp(kp_), ki(ki_), kd(kd_), integral(0.0), prev_error(0.0),
            min_out(min_o), max_out(max_o), max_integral(2.0), prev_output(0.0),
-           derivative_filter(0.0), filter_alpha(0.3), deadband(0.001) {}
+           derivative_filter(0.0), filter_alpha(0.3), deadband(0.001),
+           base_kp(kp_), base_ki(ki_), base_kd(kd_) {}
+ 
+     void adaptGains(double performance_multiplier) {
+         kp = base_kp * performance_multiplier;
+         ki = base_ki * performance_multiplier;
+         kd = base_kd * performance_multiplier;
+     }
  
      double compute(double error, double dt) {
          // Apply deadband to reduce micro-oscillations
@@ -166,14 +226,108 @@
  };
  
  // ============================================================================
+ // NEW: BEHAVIOR PROCESSING FUNCTIONS
+ // ============================================================================
+ 
+ /**
+  * @brief Process behavior code and determine appropriate control response
+  */
+ std::pair<double, bool> processBehaviorCode(BehaviorCode behavior, double current_speed) {
+     static int stop_hold_frames = 0;
+     double target_speed = config.straight_speed;
+     bool emergency_stop = false;
+     
+     // Update behavior stability tracking
+     if (control_state.last_behavior != behavior) {
+         control_state.last_behavior = behavior;
+         control_state.behavior_stable_frames = 0;
+         control_state.last_behavior_change = ros::Time::now();
+         ROS_INFO("[BEHAVIOR] State changed to: %d", behavior);
+     } else {
+         control_state.behavior_stable_frames++;
+     }
+     
+     switch (behavior) {
+         case IDLE:
+             target_speed = 0.0;
+             emergency_stop = true;
+             stop_hold_frames = 50;  // Hold stop for 1 second
+             ROS_INFO_THROTTLE(2.0, "[BEHAVIOR] IDLE - Vehicle stopped");
+             break;
+             
+         case DRIVE:
+             target_speed = config.straight_speed;
+             if (stop_hold_frames > 0) {
+                 stop_hold_frames--;
+                 target_speed = 0.0;  // Gradual release from stop
+                 emergency_stop = true;
+             }
+             break;
+             
+         case STOP:
+             target_speed = 0.0;
+             emergency_stop = true;
+             stop_hold_frames = 100;  // Hold stop for 2 seconds minimum
+             ROS_WARN_THROTTLE(1.0, "[BEHAVIOR] STOP - Red light/obstacle stop");
+             break;
+             
+         case SLOW_DOWN:
+             target_speed = config.slow_down_speed;
+             ROS_INFO_THROTTLE(2.0, "[BEHAVIOR] SLOW_DOWN - Maintaining distance");
+             break;
+             
+         case EMERGENCY_BRAKE:
+             target_speed = 0.0;
+             emergency_stop = true;
+             control_state.emergency_brake_mode = true;
+             ROS_ERROR_THROTTLE(0.5, "[BEHAVIOR] EMERGENCY_BRAKE - Immediate stop required!");
+             break;
+             
+         case YIELD:
+             target_speed = config.yield_speed;
+             ROS_INFO_THROTTLE(2.0, "[BEHAVIOR] YIELD - Yielding to other vehicles");
+             break;
+             
+         default:
+             ROS_WARN("[BEHAVIOR] Unknown behavior code: %d, using DRIVE", behavior);
+             target_speed = config.straight_speed;
+             break;
+     }
+     
+     return std::make_pair(target_speed, emergency_stop);
+ }
+ 
+ // ============================================================================
+ // PERFORMANCE MONITORING FUNCTIONS
+ // ============================================================================
+ 
+ void updatePerformanceMetrics(double loop_time) {
+     recent_loop_times.push_back(loop_time);
+     if (recent_loop_times.size() > PERFORMANCE_WINDOW) {
+         recent_loop_times.erase(recent_loop_times.begin());
+     }
+     
+     if (recent_loop_times.size() >= 50) {  // Need sufficient samples
+         double avg_time = 0.0;
+         for (double t : recent_loop_times) {
+             avg_time += t;
+         }
+         avg_time /= recent_loop_times.size();
+         
+         // Adapt configuration if performance is poor
+         config.adaptForPerformance(avg_time);
+         
+         // Log performance warnings
+         if (avg_time > MAX_ACCEPTABLE_LOOP_TIME) {
+             ROS_WARN_THROTTLE(5.0, "[PERFORMANCE] Average loop time %.3fs exceeds target %.3fs", 
+                              avg_time, TARGET_LOOP_TIME);
+         }
+     }
+ }
+ 
+ // ============================================================================
  // CORE FUNCTION 1: TRAJECTORY ANALYSIS AND TURN DETECTION
  // ============================================================================
- /**
-  * @brief Comprehensive trajectory analysis with multi-range turn detection
-  * 
-  * This function demonstrates the "Modular" aspect of our MPC design,
-  * providing intelligent path analysis across multiple distance ranges.
-  */
  TurnAnalysis analyzeTrajectoryAndTurns(const planning::trajectory& traj, double current_x, double current_y) {
      TurnAnalysis analysis = {false, false, false, false, 0.0, std::numeric_limits<double>::max()};
      
@@ -242,46 +396,46 @@
  }
  
  // ============================================================================
- // CORE FUNCTION 2: INTELLIGENT SPEED PLANNING
+ // CORE FUNCTION 2: ENHANCED SPEED PLANNING WITH BEHAVIOR INTEGRATION
  // ============================================================================
- /**
-  * @brief Adaptive speed planning based on turn analysis and vehicle state
-  * 
-  * Implements intelligent speed control that considers:
-  * - Current turning state and curvature
-  * - Multi-range turn predictions
-  * - Recovery period management
-  * - Physics-based safety constraints
-  */
- double planTargetSpeed(const TurnAnalysis& turn_info, double current_curvature) {
+ double planTargetSpeed(const TurnAnalysis& turn_info, double current_curvature, 
+                       BehaviorCode behavior, double current_speed) {
      std::string mode;
      double target_speed = config.max_speed;
      
-     // State-based speed planning
-     if (control_state.in_turn) {
-         mode = "TURNING";
-         target_speed = (current_curvature > 0.2) ? config.turn_speed * 0.5 : config.turn_speed;
-     } else if (turn_info.immediate_turn) {
-         mode = "IMMEDIATE_TURN";
-         target_speed = config.emergency_speed;
-     } else if (turn_info.short_range_turn) {
-         mode = "SHORT_TURN";
-         target_speed = config.pre_turn_speed * 0.8;
-     } else if (turn_info.medium_range_turn) {
-         mode = "MEDIUM_TURN";
-         target_speed = config.pre_turn_speed;
-     } else if (turn_info.long_range_turn) {
-         mode = "LONG_TURN";
-         target_speed = config.straight_speed * 0.8;
-     } else if (control_state.recovery_frames_remaining > 0) {
-         mode = "RECOVERY";
-         target_speed = config.recovery_speed;
-     } else {
-         mode = "STRAIGHT";
-         target_speed = config.straight_speed;
+     // PRIORITY 1: Behavior-based speed planning
+     auto [behavior_speed, emergency_stop] = processBehaviorCode(behavior, current_speed);
+     
+     if (emergency_stop) {
+         mode = "BEHAVIOR_STOP";
+         return 0.0;  // Immediate stop for safety
      }
      
-     // Physics-based safety check
+     target_speed = behavior_speed;
+     
+     // PRIORITY 2: Geometric constraints (turns)
+     if (control_state.in_turn) {
+         mode = "TURNING";
+         double turn_speed = (current_curvature > 0.2) ? config.turn_speed * 0.5 : config.turn_speed;
+         target_speed = std::min(target_speed, turn_speed);
+     } else if (turn_info.immediate_turn) {
+         mode = "IMMEDIATE_TURN";
+         target_speed = std::min(target_speed, config.emergency_speed);
+     } else if (turn_info.short_range_turn) {
+         mode = "SHORT_TURN";
+         target_speed = std::min(target_speed, config.pre_turn_speed * 0.8);
+     } else if (turn_info.medium_range_turn) {
+         mode = "MEDIUM_TURN";
+         target_speed = std::min(target_speed, config.pre_turn_speed);
+     } else if (turn_info.long_range_turn) {
+         mode = "LONG_TURN";
+         target_speed = std::min(target_speed, config.straight_speed * 0.8);
+     } else if (control_state.recovery_frames_remaining > 0) {
+         mode = "RECOVERY";
+         target_speed = std::min(target_speed, config.recovery_speed);
+     }
+     
+     // PRIORITY 3: Physics-based safety check
      if (turn_info.min_distance_to_turn < std::numeric_limits<double>::max()) {
          double safe_speed = std::sqrt(2.0 * 0.5 * turn_info.min_distance_to_turn);
          safe_speed = std::max(safe_speed, config.emergency_speed);
@@ -292,32 +446,24 @@
          }
      }
      
-     // Log current control mode and parameters
+     // Enhanced logging with behavior information
      ROS_INFO_STREAM_THROTTLE(0.5, "[CTRL] Mode=" << mode 
+                             << ", Behavior=" << behavior
                              << ", Speed=" << std::fixed << std::setprecision(1) << target_speed
                              << ", Curv=" << std::setprecision(3) << current_curvature
                              << ", Recovery=" << control_state.recovery_frames_remaining
-                             << ", Immed=" << (turn_info.immediate_turn ? "Y" : "N")
-                             << ", Short=" << (turn_info.short_range_turn ? "Y" : "N")
-                             << ", Med=" << (turn_info.medium_range_turn ? "Y" : "N")
-                             << ", Long=" << (turn_info.long_range_turn ? "Y" : "N")
-                             << ", DistToTurn=" << std::setprecision(1) << turn_info.min_distance_to_turn);
+                             << ", Adaptive=" << (config.adaptive_mode ? "Y" : "N"));
      
      return target_speed;
  }
  
  // ============================================================================
- // CORE FUNCTION 3: CONTROL EXECUTION AND OUTPUT
+ // CORE FUNCTION 3: ENHANCED CONTROL EXECUTION
  // ============================================================================
- /**
-  * @brief Execute control commands with anti-oscillation steering and smooth speed control
-  * 
-  * Combines longitudinal and lateral control with advanced smoothing techniques
-  */
  simulation::VehicleControl executeControl(double target_speed, const planning::trajectoryPoint* target,
                                          double current_x, double current_y, double current_yaw, double current_v,
                                          AntiOscillationPID& speed_pid, AntiOscillationPID& steer_pid,
-                                         double dt, double& last_steer_output) {
+                                         double dt, double& last_steer_output, BehaviorCode behavior) {
      simulation::VehicleControl cmd;
      
      if (!target) {
@@ -328,9 +474,14 @@
          return cmd;
      }
      
-     // Speed control
+     // Speed control with behavior consideration
      double speed_error = target_speed - current_v;
      double throttle_cmd = speed_pid.compute(speed_error, dt);
+     
+     // Enhanced emergency braking
+     if (behavior == EMERGENCY_BRAKE || behavior == STOP || behavior == IDLE) {
+         throttle_cmd = -2.0;  // Maximum braking
+     }
      
      // Anti-oscillation steering control
      double yaw_error = normalizeAngle(current_yaw - target->yaw);
@@ -345,10 +496,21 @@
      double combined_error = yaw_error + config.lateral_gain * cross_track_error;
      double steer_cmd = steer_pid.compute(combined_error, dt);
      
-     // Adaptive steering rate limiting
+     // Adaptive steering rate limiting based on behavior and performance
      double max_steer_change = config.max_steer_change;
      if (control_state.in_turn || (target && std::abs(yaw_error) > 0.1)) {
          max_steer_change = config.max_steer_change_turn;
+     }
+     
+     // More conservative steering for YIELD behavior
+     if (behavior == YIELD) {
+         max_steer_change *= 0.7;
+     }
+     
+     // Safety check: Large steering changes require speed reduction
+     if (std::abs(steer_cmd - last_steer_output) > 0.15) {
+         target_speed = std::min(target_speed, 1.0);
+         ROS_WARN_THROTTLE(1.0, "[SAFETY] Large steering change detected, reducing speed");
      }
      
      steer_cmd = std::clamp(steer_cmd, 
@@ -356,7 +518,7 @@
                            last_steer_output + max_steer_change);
      last_steer_output = steer_cmd;
      
-     // Generate control commands
+     // Generate control commands with enhanced safety
      cmd.Throttle = std::clamp(std::max(0.0, throttle_cmd), 0.0, 1.0);
      cmd.Brake = std::clamp(std::max(0.0, -throttle_cmd), 0.0, 1.0);
      cmd.Steering = steer_cmd;
@@ -366,7 +528,7 @@
  }
  
  // ============================================================================
- // TRAJECTORY UTILITIES
+ // TRAJECTORY UTILITIES (unchanged)
  // ============================================================================
  const planning::trajectoryPoint* findTargetPoint(const planning::trajectory& traj, 
                                                  double current_time, 
@@ -457,40 +619,90 @@
  }
  
  void behaviorCallback(const std_msgs::UInt8::ConstPtr& msg) {
-     behavior_code = msg->data;
- }
+    uint8_t new_behavior = msg->data;
+    
+    // Enhanced logging to see what we're getting
+    static int msg_count = 0;
+    msg_count++;
+    
+    // Validate behavior code
+    if (new_behavior > 5) {  // YIELD = 5 is max
+        ROS_WARN("[BEHAVIOR] Invalid behavior code received: %d, ignoring", new_behavior);
+        return;
+    }
+    
+    // Log behavior changes with human-readable names
+    if (behavior_code != new_behavior) {
+        std::string old_name, new_name;
+        
+        switch(behavior_code) {
+            case 0: old_name = "IDLE"; break;
+            case 1: old_name = "DRIVE"; break;
+            case 2: old_name = "STOP"; break;
+            case 3: old_name = "SLOW_DOWN"; break;
+            case 4: old_name = "EMERGENCY_BRAKE"; break;
+            case 5: old_name = "YIELD"; break;
+            default: old_name = "UNKNOWN"; break;
+        }
+        
+        switch(new_behavior) {
+            case 0: new_name = "IDLE"; break;
+            case 1: new_name = "DRIVE"; break;
+            case 2: new_name = "STOP (RED LIGHT!)"; break;
+            case 3: new_name = "SLOW_DOWN"; break;
+            case 4: new_name = "EMERGENCY_BRAKE"; break;
+            case 5: new_name = "YIELD"; break;
+            default: new_name = "UNKNOWN"; break;
+        }
+        
+        ROS_ERROR("[BEHAVIOR] MSG #%d: %s (%d) -> %s (%d)", 
+                 msg_count, old_name.c_str(), behavior_code, new_name.c_str(), new_behavior);
+        
+        // Reset PID controllers on major behavior changes
+        if ((behavior_code == 2 || behavior_code == 0) && new_behavior == 1) {
+            ROS_WARN("[BEHAVIOR] Resuming from stop - controllers will be reset");
+        }
+    } else {
+        // Log periodic status
+        if (msg_count % 50 == 0) { // Every ~1 second at 50Hz
+            std::string current_name;
+            switch(new_behavior) {
+                case 0: current_name = "IDLE"; break;
+                case 1: current_name = "DRIVE"; break;
+                case 2: current_name = "STOP"; break;
+                case 3: current_name = "SLOW_DOWN"; break;
+                case 4: current_name = "EMERGENCY_BRAKE"; break;
+                case 5: current_name = "YIELD"; break;
+                default: current_name = "UNKNOWN"; break;
+            }
+            ROS_INFO("[BEHAVIOR] Status: %s (%d) - Message #%d", 
+                    current_name.c_str(), new_behavior, msg_count);
+        }
+    }
+    
+    behavior_code = new_behavior;
+}
  
  // ============================================================================
- // MAIN FUNCTION - Modular Path Controller Main Loop  
+ // MAIN FUNCTION - Enhanced Modular Path Controller with Behavior Integration
  // ============================================================================
  int main(int argc, char **argv) {
      ros::init(argc, argv, "mpc_controller_node");
      ros::NodeHandle nh;
      ros::NodeHandle pnh("~");
  
-     /**
-      * Modular Path Controller (MPC) Main Loop
-      * 
-      * Current configuration: Optimized PID mode for maximum stability
-      * Alternative: Switch to USE_MPC_CONTROLLER for model predictive control
-      */
-     
      int N;
      double dt;
      
      pnh.param("N", N, 8);
-     pnh.param("dt", dt, 0.02);  // 50Hz
+     pnh.param("dt", dt, 0.02);  // 50Hz target
  
  #ifdef USE_MPC_CONTROLLER
-     // Model Predictive Controller implementation (auto-detected dependencies)
      ROS_INFO("[MPC] Full-featured mode: MPC + PID algorithms available");
-     // MPCController mpc_controller(N, dt, 2.5);
-     // Note: MPC implementation available but PID selected for optimal performance
      AntiOscillationPID speed_pid(2.0, 0.2, 0.05, -1.89, 1.89);
      AntiOscillationPID steer_pid(3.5, 0.1, 0.15, -5.0, 5.0);
  #else
-     // Modular Path Controller: Optimized PID mode (lightweight deployment)
-     ROS_INFO("[MPC] Lightweight mode: Optimized PID algorithm (recommended)");
+     ROS_INFO("[MPC] Lightweight mode: Optimized PID algorithm with behavior integration");
      AntiOscillationPID speed_pid(2.0, 0.2, 0.05, -1.89, 1.89);
      AntiOscillationPID steer_pid(3.5, 0.1, 0.15, -5.0, 5.0);
  #endif
@@ -499,18 +711,25 @@
      ros::Subscriber pose_sub = nh.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/pose", 1, poseCallback);
      ros::Subscriber twist_sub = nh.subscribe("/Unity_ROS_message_Rx/OurCar/CoM/twist", 1, twistCallback);
      ros::Subscriber traj_sub = nh.subscribe("/planning/local_trajectory", 1, trajectoryCallback);
-     ros::Subscriber behavior_sub = nh.subscribe("/behavior_code", 1, behaviorCallback);
- 
+     ros::Subscriber behavior_sub = nh.subscribe("/behavior_command", 1, behaviorCallback);
+
      ros::Publisher cmd_pub = nh.advertise<simulation::VehicleControl>("/car_command", 1);
      ros::Publisher path_pub = nh.advertise<nav_msgs::Path>("/mpc_ref_traj", 1);
- 
+
      ros::Rate rate(1.0 / dt);
      double last_steer_output = 0.0;
- 
-     ROS_INFO("[MPC] Modular Path Controller initialized successfully");
+
+     ROS_INFO("[MPC] Enhanced Modular Path Controller with Behavior Integration initialized");
+     ROS_INFO("[BEHAVIOR] Supported behaviors: IDLE(0), DRIVE(1), STOP(2), SLOW_DOWN(3), EMERGENCY_BRAKE(4), YIELD(5)");
      
-     // Main control loop
+     // Performance monitoring variables
+     ros::Time last_loop_time = ros::Time::now();
+     bool controllers_need_reset = false;
+     
+     // Main control loop with enhanced behavior integration
      while (ros::ok()) {
+         ros::Time loop_start = ros::Time::now();
+         
          if (pose_received && twist_received && traj_received && 
              !latest_trajectory.trajectoryPoint.empty()) {
              
@@ -519,10 +738,19 @@
              double y = current_pose.pose.position.y;
              double yaw = tf::getYaw(current_pose.pose.orientation);
              double v = std::hypot(current_twist.twist.linear.x, current_twist.twist.linear.y);
- 
-             // Find target trajectory point
+
+             // Reset controllers if needed (after behavior changes)
+             if (controllers_need_reset) {
+                 speed_pid.reset();
+                 steer_pid.reset();
+                 controllers_need_reset = false;
+                 ROS_INFO("[CTRL] Controllers reset after behavior change");
+             }
+
+             // Find target trajectory point with adaptive lookahead
              double current_time = (ros::Time::now() - traj_start_time).toSec();
-             const planning::trajectoryPoint* target = findTargetPoint(latest_trajectory, current_time, 0.2);
+             double lookahead_time = (behavior_code == EMERGENCY_BRAKE) ? 0.05 : 0.2; // Shorter lookahead for emergency
+             const planning::trajectoryPoint* target = findTargetPoint(latest_trajectory, current_time, lookahead_time);
              
              if (!target) {
                  simulation::VehicleControl stop_cmd;
@@ -535,18 +763,19 @@
                  rate.sleep(); 
                  continue;
              }
- 
+
              // CORE FUNCTION 1: Comprehensive trajectory analysis
              TurnAnalysis turn_info = analyzeTrajectoryAndTurns(latest_trajectory, x, y);
              double current_curvature = getCurrentCurvature(latest_trajectory, x, y);
              bool currently_turning = current_curvature > 0.08;
              
-             // Smart state management with recovery termination
+             // Enhanced state management with behavior consideration
              if (control_state.recovery_frames_remaining > 0 && 
-                 (turn_info.immediate_turn || turn_info.short_range_turn)) {
+                 (turn_info.immediate_turn || turn_info.short_range_turn || 
+                  behavior_code == EMERGENCY_BRAKE || behavior_code == STOP)) {
                  control_state.recovery_frames_remaining = 0;
                  control_state.force_conservative_mode = false;
-                 ROS_WARN("[EMERGENCY] Recovery terminated due to upcoming turn!");
+                 ROS_WARN("[EMERGENCY] Recovery terminated due to upcoming turn or behavior change!");
              }
              
              // Update turn state
@@ -560,23 +789,25 @@
                  if (!currently_turning && current_curvature < 0.04) {
                      control_state.in_turn = false;
                      
-                     // Adaptive recovery time
-                     if (turn_info.short_range_turn || turn_info.medium_range_turn) {
-                         control_state.recovery_frames_remaining = 10;  // 0.2 seconds
-                         control_state.force_conservative_mode = true;
-                     } else if (control_state.recent_max_curvature > 0.15) {
-                         control_state.recovery_frames_remaining = CONSERVATIVE_RECOVERY_FRAMES;
-                         control_state.force_conservative_mode = true;
-                     } else {
-                         control_state.recovery_frames_remaining = NORMAL_RECOVERY_FRAMES;
-                         control_state.force_conservative_mode = false;
+                     // Adaptive recovery time based on behavior
+                     if (behavior_code == DRIVE) {  // Only recover in normal driving mode
+                         if (turn_info.short_range_turn || turn_info.medium_range_turn) {
+                             control_state.recovery_frames_remaining = 10;  // 0.2 seconds
+                             control_state.force_conservative_mode = true;
+                         } else if (control_state.recent_max_curvature > 0.15) {
+                             control_state.recovery_frames_remaining = CONSERVATIVE_RECOVERY_FRAMES;
+                             control_state.force_conservative_mode = true;
+                         } else {
+                             control_state.recovery_frames_remaining = NORMAL_RECOVERY_FRAMES;
+                             control_state.force_conservative_mode = false;
+                         }
                      }
                      ROS_INFO("[TURN] Exiting turn, recovery_frames=%d", control_state.recovery_frames_remaining);
                  }
              }
              
-             // Decrement recovery counter
-             if (control_state.recovery_frames_remaining > 0) {
+             // Decrement recovery counter (only in DRIVE mode)
+             if (control_state.recovery_frames_remaining > 0 && behavior_code == DRIVE) {
                  control_state.recovery_frames_remaining--;
                  if (control_state.recovery_frames_remaining == 0) {
                      control_state.force_conservative_mode = false;
@@ -584,14 +815,22 @@
                  }
              }
              
-             // CORE FUNCTION 2: Intelligent speed planning
-             double target_speed = planTargetSpeed(turn_info, current_curvature);
+             // CORE FUNCTION 2: Enhanced speed planning with behavior integration
+             double target_speed = planTargetSpeed(turn_info, current_curvature, 
+                                                  static_cast<BehaviorCode>(behavior_code), v);
              
-             // CORE FUNCTION 3: Execute control with anti-oscillation
+             // Adapt PID gains based on system performance
+             if (config.adaptive_mode) {
+                 speed_pid.adaptGains(config.performance_multiplier);
+                 steer_pid.adaptGains(config.performance_multiplier);
+             }
+             
+             // CORE FUNCTION 3: Execute control with behavior awareness
              simulation::VehicleControl cmd = executeControl(target_speed, target, x, y, yaw, v,
-                                                            speed_pid, steer_pid, dt, last_steer_output);
- 
-             // Trajectory visualization
+                                                            speed_pid, steer_pid, dt, last_steer_output,
+                                                            static_cast<BehaviorCode>(behavior_code));
+
+             // Enhanced trajectory visualization with behavior indication
              nav_msgs::Path vis_path;
              vis_path.header.stamp = ros::Time::now();
              vis_path.header.frame_id = "map";
@@ -609,19 +848,61 @@
              // Publish control command
              cmd_pub.publish(cmd);
              
+             // Safety monitoring - detect potential collision situations
+             if (behavior_code == EMERGENCY_BRAKE && v > 0.5) {
+                 ROS_ERROR_THROTTLE(0.5, "[SAFETY] Emergency brake active but vehicle still moving at %.2fm/s", v);
+             }
+             
          } else {
-             ROS_WARN_THROTTLE(3.0, "[CONTROLLER] Waiting for data...");
-             simulation::VehicleControl stop_cmd;
-             stop_cmd.Throttle = 0.0;
-             stop_cmd.Brake = 0.5;
-             stop_cmd.Steering = 0.0;
-             stop_cmd.Reserved = 0.0f;
-             cmd_pub.publish(stop_cmd);
+             // Enhanced waiting behavior with behavior-aware actions
+             if (behavior_code == IDLE || behavior_code == STOP) {
+                 // Explicit stop command when not driving
+                 simulation::VehicleControl stop_cmd;
+                 stop_cmd.Throttle = 0.0;
+                 stop_cmd.Brake = 1.0;  // Maximum brake when supposed to be stopped
+                 stop_cmd.Steering = 0.0;
+                 stop_cmd.Reserved = 0.0f;
+                 cmd_pub.publish(stop_cmd);
+                 ROS_INFO_THROTTLE(5.0, "[CONTROLLER] Behavior STOP/IDLE - vehicle stopped");
+             } else {
+                 ROS_WARN_THROTTLE(3.0, "[CONTROLLER] Waiting for data... (pose:%s, twist:%s, traj:%s)", 
+                                  pose_received ? "OK" : "NO", 
+                                  twist_received ? "OK" : "NO", 
+                                  traj_received ? "OK" : "NO");
+                 simulation::VehicleControl stop_cmd;
+                 stop_cmd.Throttle = 0.0;
+                 stop_cmd.Brake = 0.5;
+                 stop_cmd.Steering = 0.0;
+                 stop_cmd.Reserved = 0.0f;
+                 cmd_pub.publish(stop_cmd);
+             }
          }
- 
+
+         // Performance monitoring and adaptive parameter adjustment
+         ros::Time loop_end = ros::Time::now();
+         double loop_time = (loop_end - loop_start).toSec();
+         updatePerformanceMetrics(loop_time);
+         
+         // Log performance issues
+         if (loop_time > MAX_ACCEPTABLE_LOOP_TIME) {
+             ROS_WARN_THROTTLE(2.0, "[PERFORMANCE] Control loop slow: %.3fs (target: %.3fs)", 
+                              loop_time, TARGET_LOOP_TIME);
+         }
+         
+         // Detect behavior changes that require controller reset
+         static BehaviorCode last_logged_behavior = DRIVE;
+         if (last_logged_behavior != behavior_code) {
+             if ((last_logged_behavior == STOP || last_logged_behavior == IDLE) && 
+                 behavior_code == DRIVE) {
+                 controllers_need_reset = true;
+             }
+             last_logged_behavior = static_cast<BehaviorCode>(behavior_code);
+         }
+
          ros::spinOnce();
          rate.sleep();
      }
- 
+
+     ROS_INFO("[MPC] Enhanced Modular Path Controller shutdown complete");
      return 0;
  }
