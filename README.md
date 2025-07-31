@@ -25,19 +25,37 @@ If need, you can monitor the specific control instructions to see control detail
 rostopic echo /behavior_command
 ```
 
-## Decision Making Module
+# Perception Module 
+
+The Perception module is responsible for extracting and processing environmental information from sensors to support downstream modules such as decision making and planning. 
+
+**Node:** 
+generate point cloud: `/nodelet1`
+manage nodelet: `/nodelet_manager`
+generate octomap: `/octomap_server`
+recognize: `/recognition`
+**Launchfile:** `simulation.launch` can be independently executed under package `simulation`
+
+## Output 
+**Topic:** 
+broadcast camera frame: `/tf` type: `sensor_msgs/PointCloud2`
+generated point cloud: `/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points` type: `nav_msgs/OccupancyGrid`
+generated octomap: `/perception/octomap/projected_map`, `/octomap_full` type: `octomap_msgs/Octomap`
+state of traffic light:`/traffic_light/state` type: `std_msgs/String`
+
+# Decision Making Module
 
 This module determines the vehicle’s driving behavior (DRIVE, STOP, IDLE) based on traffic light signals.
 
 **Node:** `/simple_decision_node`  
 **Launches automatically with:** `planning_demo.launch`
 
-### Input  
+## Input  
 - **Topic:** `/traffic_light/state`  
   **Type:** `std_msgs/String`  
   **Content:** `"red"`, `"green"`, or `"none"`
 
-### Output  
+## Output  
 - **Topic:** `/behavior_command`  
   **Type:** `std_msgs/UInt8`  
   **Content:**  
@@ -45,7 +63,7 @@ This module determines the vehicle’s driving behavior (DRIVE, STOP, IDLE) base
   - `1`: DRIVE  
   - `2`: STOP
 
-### Technical Details  
+## Technical Details  
 - Uses counters and thresholds to reduce sensor noise:  
   - `red_threshold = 10`  
   - `green_threshold = 5`  
