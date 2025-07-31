@@ -29,19 +29,19 @@ rostopic echo /behavior_command
 
 The Perception module is responsible for extracting and processing environmental information from sensors to support downstream modules such as decision making and planning. 
 
-**Node:** 
-generate point cloud: `/nodelet1`
-manage nodelet: `/nodelet_manager`
-generate octomap: `/octomap_server`
-recognize: `/recognition`
-**Launchfile:** `simulation.launch` can be independently executed under package `simulation`
+**Node:**   
+generate point cloud: `/nodelet1`  
+manage nodelet: `/nodelet_manager`  
+generate octomap: `/octomap_server`  
+recognize: `/recognition`  
+**Launchfile:** `simulation.launch` can be independently executed under package `simulation`  
 
 ## Output 
-**Topic:** 
-broadcast camera frame: `/tf` type: `sensor_msgs/PointCloud2`
-generated point cloud: `/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points` type: `nav_msgs/OccupancyGrid`
-generated octomap: `/perception/octomap/projected_map`, `/octomap_full` type: `octomap_msgs/Octomap`
-state of traffic light:`/traffic_light/state` type: `std_msgs/String`
+**Topic:**   
+broadcast camera frame: `/tf` type: `sensor_msgs/PointCloud2`  
+generated point cloud: `/Unity_ROS_message_Rx/OurCar/Sensors/DepthCamera/points` type: `nav_msgs/OccupancyGrid`  
+generated octomap: `/perception/octomap/projected_map`, `/octomap_full` type: `octomap_msgs/Octomap`  
+state of traffic light:`/traffic_light/state` type: `std_msgs/String`  
 
 # Decision Making Module
 
