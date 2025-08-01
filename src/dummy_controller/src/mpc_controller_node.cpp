@@ -447,12 +447,12 @@
      }
      
      // Enhanced logging with behavior information
-     ROS_INFO_STREAM_THROTTLE(0.5, "[CTRL] Mode=" << mode 
+     /*ROS_INFO_STREAM_THROTTLE(0.5, "[CTRL] Mode=" << mode 
                              << ", Behavior=" << behavior
                              << ", Speed=" << std::fixed << std::setprecision(1) << target_speed
                              << ", Curv=" << std::setprecision(3) << current_curvature
                              << ", Recovery=" << control_state.recovery_frames_remaining
-                             << ", Adaptive=" << (config.adaptive_mode ? "Y" : "N"));
+                             << ", Adaptive=" << (config.adaptive_mode ? "Y" : "N"));*/
      
      return target_speed;
  }
@@ -615,7 +615,7 @@
      latest_trajectory = *msg;
      traj_received = true;
      traj_start_time = ros::Time::now();
-     ROS_INFO_THROTTLE(3.0, "[CONTROLLER] Trajectory updated: %lu points", msg->trajectoryPoint.size());
+     //ROS_INFO_THROTTLE(3.0, "[CONTROLLER] Trajectory updated: %lu points", msg->trajectoryPoint.size());
  }
  
  void behaviorCallback(const std_msgs::UInt8::ConstPtr& msg) {
@@ -719,8 +719,8 @@
      ros::Rate rate(1.0 / dt);
      double last_steer_output = 0.0;
 
-     ROS_INFO("[MPC] Enhanced Modular Path Controller with Behavior Integration initialized");
-     ROS_INFO("[BEHAVIOR] Supported behaviors: IDLE(0), DRIVE(1), STOP(2), SLOW_DOWN(3), EMERGENCY_BRAKE(4), YIELD(5)");
+     //ROS_INFO("[MPC] Enhanced Modular Path Controller with Behavior Integration initialized");
+     //ROS_INFO("[BEHAVIOR] Supported behaviors: IDLE(0), DRIVE(1), STOP(2), SLOW_DOWN(3), EMERGENCY_BRAKE(4), YIELD(5)");
      
      // Performance monitoring variables
      ros::Time last_loop_time = ros::Time::now();
@@ -744,7 +744,7 @@
                  speed_pid.reset();
                  steer_pid.reset();
                  controllers_need_reset = false;
-                 ROS_INFO("[CTRL] Controllers reset after behavior change");
+                 //ROS_INFO("[CTRL] Controllers reset after behavior change");
              }
 
              // Find target trajectory point with adaptive lookahead
