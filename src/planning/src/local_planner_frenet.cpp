@@ -163,7 +163,7 @@ private:
         
         // 检查是否需要紧急重规划
         if (needEmergencyReplan()) {
-            ROS_WARN("Emergency replanning triggered!");
+            // ROS_WARN("Emergency replanning triggered!");
             return true;
         }
         
@@ -730,15 +730,12 @@ private:
                 obstacle_cost += 1000.0;
             }
             
-            // 行为特定成本
-            behavior_cost += evaluateBehaviorSpecificCost(fp, t) * w;
         }
         
         cost = comfort_weight * comfort_cost + 
                efficiency_weight * efficiency_cost + 
                safety_weight * safety_cost + 
                obstacle_weight * obstacle_cost +
-               behavior_cost + 
                smoothing_cost;  // 新增平滑成本
         
         return cost;
@@ -764,51 +761,6 @@ private:
             default:
                 return 0.0;
         }
-    }
-
-    // 行为特定成本评估
-    double evaluateBehaviorSpecificCost(const FrenetPoint& fp, double t) {
-        double cost = 0.0;
-        
-        switch(behavior_code_.data) {
-            case 0: 
-                break;
-            case 1: // Drive - 无额外成本
-                break;
-                
-            case 2: // STOP - 鼓励平滑停车
-                // if (t < 0.8 * traj_duration)
-                // {
-                //     constexpr double target_decel = 1.5;
-                //     double decel = std::max(0.0, -fp.s_ddot);
-                //     cost += std::abs(decel - target_decel) * 8.0;
-                // }
-                break;
-                
-            case 3: // SLOW DOWN - 鼓励逐渐减速
-                // {
-                //     double expected_speed = current_speed_ * (1.0 - t / traj.duration * 0.5);
-                //     cost += std::abs(fp.s_dot - expected_speed) * 5.0;
-                // }
-                break;
-                
-            case 4: // EMERGENCY BRAKE - 鼓励快速停车
-                // {
-                //     // 强烈鼓励减速
-                //     if (fp.s_dot > 1.0) {
-                //         cost += fp.s_dot * fp.s_dot * 50.0;
-                //     }
-                    
-                //     // 允许较大的减速度
-                //     double max_emergency_decel = 5.0; // m/s^2
-                //     if (fp.s_ddot < -max_emergency_decel) {
-                //         cost += 100.0;
-                //     }
-                // }
-                break;
-        }
-        
-        return cost;
     }
 
     // 检查栅格地图中的点是否被占用
@@ -1058,7 +1010,7 @@ private:
         
         // 如果没有找到合适的轨迹，使用应急轨迹
         if (best_traj == candidate_trajectories.end() || best_traj->cost > 5000.0) {
-            ROS_WARN("No suitable trajectory found, using emergency trajectory");
+            // ROS_WARN("No suitable trajectory found, using emergency trajectory");
             generateEmergencyTrajectory();
         } else {
             // ===== 新增：更新当前轨迹和状态 =====
