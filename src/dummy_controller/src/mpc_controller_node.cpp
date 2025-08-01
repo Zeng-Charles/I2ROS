@@ -31,12 +31,12 @@
  // BEHAVIOR CODES - From Local Planner Interface
  // ============================================================================
  enum BehaviorCode {
-     IDLE = 0,              // 静止状态：初始化后/红灯静止
-     DRIVE = 1,             // 正常行驶状态
-     STOP = 2,              // 红灯前停止
-     SLOW_DOWN = 3,         // 与前车保持距离
-     EMERGENCY_BRAKE = 4,   // 紧急停车
-     YIELD = 5              // 转向避让
+     IDLE = 0,              // Static state: after initialization/red light stop
+     DRIVE = 1,             // Normal driving state
+     STOP = 2,              // Stop before red light
+     SLOW_DOWN = 3,         // Maintain distance from front vehicle
+     EMERGENCY_BRAKE = 4,   // Emergency stop
+     YIELD = 5              // Turn to yield
  };
  
  // Recovery time parameters (based on 50Hz control frequency) - REDUCED
@@ -53,7 +53,7 @@
  struct ControllerConfig {
      // Speed parameters - Now with behavior-specific settings
      double max_speed = 6.0;
-     double straight_speed = 2.5;
+     double straight_speed = 2.4;
      double pre_turn_speed = 1.0;
      double turn_speed = 0.6;
      double recovery_speed = 1.5;
