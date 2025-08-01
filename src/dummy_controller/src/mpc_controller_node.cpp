@@ -53,7 +53,7 @@
  struct ControllerConfig {
      // Speed parameters - Now with behavior-specific settings
      double max_speed = 6.0;
-     double straight_speed = 2.5;
+     double straight_speed = 2.4;
      double pre_turn_speed = 1.0;
      double turn_speed = 0.6;
      double recovery_speed = 1.5;
