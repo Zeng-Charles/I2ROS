@@ -43,4 +43,38 @@ protected:
       img_msg->data[2*i+1] = int_millimeters >> 8;
     }
   }
+
+  void ParseState(const UnityHeader& header) override {
+    //ROS_INFO("dep-seg header.name = %s", header.name.c_str());
+    if (header.name=="OurCar/Sensors/DepthCamera") {
+      pose_subscribers_[header.name]= nh_.subscribe("OurCar/CoM/pose", 10, &DepthCameraParser::ParseCoordSysDepth, this);
+      //ROS_INFO("depth reached");
+    } else {
+      ROS_INFO("something goes wrong with the header name in depth-seg part");
+    }
+  }
+
+  void ParseCoordSysDepth(const geometry_msgs::PoseStamped::ConstPtr& pose_msg){
+    geometry_msgs::TransformStamped::Ptr tf(new geometry_msgs::TransformStamped);
+    tf->header.stamp = pose_msg->header.stamp;
+    tf->header.frame_id = "OurCar/CoM";
+    tf->child_frame_id = "OurCar/Sensors/DepthCamera";
+
+    tf->transform.translation.x = 0.82;
+    tf->transform.translation.y = 0.0;
+    tf->transform.translation.z = 0.56;
+
+    tf2::Quaternion q_yaw, q_pitch, q_final;
+    q_pitch.setRPY(0, M_PI/2, 0);
+    q_yaw.setRPY(0, 0, -M_PI/2);
+    q_final = q_pitch * q_yaw;
+    q_final.normalize();
+
+    tf->transform.rotation.x = q_final.x();
+    tf->transform.rotation.y = q_final.y();
+    tf->transform.rotation.z = q_final.z();
+    tf->transform.rotation.w = q_final.w();
+
+    tf_broadcaster.sendTransform(*tf);
+  }
 };

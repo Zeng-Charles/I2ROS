@@ -1,0 +1,124 @@
+# ============================================================================
+# Modular Path Controller (MPC) Configuration
+# Team 12 - Autonomous Driving Challenge
+# ============================================================================
+
+# Core MPC Parameters (used when OSQP dependencies are available)
+mpc:
+  N: 8                    # Prediction horizon
+  dt: 0.05               # Time step (seconds) - 20Hz for MPC mode
+  L: 2.5                 # Vehicle wheelbase (meters)
+  
+  # State cost matrix Q (4x4 flattened row-major)
+  # [x, y, v, yaw] weights
+  Q: [30.0, 0.0, 0.0, 0.0,    # Position x weight
+      0.0, 30.0, 0.0, 0.0,    # Position y weight  
+      0.0, 0.0, 1.0, 0.0,     # Velocity weight
+      0.0, 0.0, 0.0, 25.0]    # Yaw weight
+  
+  # Control cost matrix R (2x2 flattened)
+  # [steering, acceleration] weights
+  R: [50.0, 0.0,              # Steering penalty
+      0.0, 15.0]              # Acceleration penalty
+
+# ============================================================================
+# Active Controller Parameters (PID Mode - Currently Used)
+# ============================================================================
+
+# Speed Control Parameters
+speeds:
+  max_speed: 6.0              # Maximum allowed speed (m/s)
+  straight_speed: 2.5         # Cruising speed on straight roads
+  pre_turn_speed: 1.0         # Speed when approaching turns
+  turn_speed: 0.6             # Base speed during turns
+  recovery_speed: 1.5         # Speed during post-turn recovery
+  conservative_speed: 0.8     # Conservative mode speed
+  emergency_speed: 0.4        # Emergency/crawling speed
+
+# Multi-Range Detection System
+detection:
+  # Detection ranges (meters)
+  immediate_range: 5.0        # 0-5m: Emergency response
+  short_range: 15.0           # 5-15m: Active control
+  medium_range: 30.0          # 15-30m: Planning horizon
+  long_range: 50.0            # 30-50m: Early warning
+  
+  # Curvature thresholds for turn detection
+  immediate_threshold: 0.08   # High precision threshold
+  short_threshold: 0.06       # Medium precision threshold
+  medium_threshold: 0.04      # Low precision threshold
+  long_threshold: 0.03        # Very low precision threshold
+
+# Anti-Oscillation PID Controller Parameters
+pid_control:
+  # Speed control PID
+  speed:
+    kp: 2.0                   # Proportional gain
+    ki: 0.2                   # Integral gain  
+    kd: 0.05                  # Derivative gain
+    max_integral: 1.5         # Anti-windup limit
+    
+  # Steering control PID
+  steering:
+    kp: 3.5                   # Proportional gain
+    ki: 0.1                   # Integral gain
+    kd: 0.15                  # Derivative gain
+    max_integral: 2.0         # Anti-windup limit
+    
+  # Anti-oscillation features
+  filter_alpha: 0.3           # Derivative low-pass filter coefficient
+  deadband: 0.001             # Small error deadband
+  max_output_change: 0.8      # Output rate limiting
+
+# Control System Parameters
+control:
+  loop_frequency: 50.0        # Control loop frequency (Hz)
+  dt: 0.02                    # Control time step (seconds)
+  lookahead_time: 0.2         # Trajectory lookahead time
+  
+  # Steering control
+  lateral_gain: 1.0           # Cross-track error gain
+  max_steer_change: 0.2       # Normal steering rate limit (rad/step)
+  max_steer_change_turn: 0.3  # Emergency steering rate limit
+  
+  # Recovery system
+  normal_recovery_frames: 25  # Normal recovery period (0.5s at 50Hz)
+  conservative_recovery_frames: 50  # Conservative recovery period (1.0s)
+
+# Safety and Constraints
+safety:
+  # Physical vehicle limits
+  max_steering_angle: 0.349   # Maximum steering angle (20 degrees)
+  max_acceleration: 1.89      # Maximum acceleration (m/s²)
+  max_deceleration: 2.0       # Maximum braking deceleration
+  
+  # Safety margins
+  safety_margin: 0.5          # General safety deceleration (m/s²)
+  emergency_brake_threshold: 3.0  # Distance for emergency braking (m)
+
+# Debugging and Monitoring
+debug:
+  enable_verbose_logging: false    # Detailed control logs
+  log_frequency: 2.0              # Status logging frequency (Hz)
+  enable_performance_monitoring: true  # Performance metrics
+  
+# Visualization Parameters  
+visualization:
+  publish_trajectory: true    # Publish reference trajectory
+  publish_control_state: true # Publish internal control state
+  trajectory_length: 8       # Number of trajectory points to visualize
+
+# ============================================================================
+# Legacy Parameters (for backward compatibility)
+# ============================================================================
+# These parameters are kept for compatibility with other launch files
+# but are overridden by the structured parameters above
+
+kp_speed: 2.0
+ki_speed: 0.2
+kd_speed: 0.05
+kp_steering: 3.5
+ki_steering: 0.1
+kd_steering: 0.15
+loop_dt: 0.02
+lookahead_time: 0.2

@@ -3,7 +3,9 @@ build/
 devel/
 install/
 log/
+logs/
 *.log
+*.pyc
 
 # === ROS workspace files ===
 *.swp
@@ -19,6 +21,9 @@ cmake_install.cmake
 Makefile
 *.so
 *.a
+
+# === catkin files ===
+.catkin_tools/
 
 # === Python cache ===
 __pycache__/
@@ -45,9 +50,19 @@ __pycache__/
 tags
 *.tag
 
-# === ROS 2 additional (optional, if支持ROS2) ===
+# === ROS 2 additional (optional, if support ROS2) ===
 colcon*
 *.colcon_install_layout
 
+# === External libraries copied into src that should not be tracked ===
+src/osqp-eigen/
+src/osqp/
+build/simulation/libsocket-prefix/src/libsocket/
+
 # === Git ===
 !.gitignore
+
+
+# === Prevent dummy and pid controller sources from being pushed ===
+src/dummy_controller/src/dummy_controller_node.cpp
+src/dummy_controller/src/pid_controller_node.cpp

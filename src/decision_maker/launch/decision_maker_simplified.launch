@@ -1,0 +1,9 @@
+<launch>
+
+  <node pkg="decision_maker"
+        type="decision_node_simplified.py"
+        name="decision_node_simplified"
+        output="screen" />
+
+</launch>
+

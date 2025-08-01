@@ -1,0 +1,4 @@
+<launch>
+  <rosparam file="$(find dummy_controller)/config/mpc_params.yaml" command="load"/>
+  <node pkg="dummy_controller" type="mpc_controller_node" name="mpc_controller_node" output="screen"/>
+</launch>
