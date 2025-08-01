@@ -14,7 +14,8 @@ sudo apt install liboctomap-dev ros-noetic-octomap-msgs ros-noetic-octomap ros-n
 ## Run Project
 
 ```bash
-cd /${catkin_workspace}
+cd team12
+git checkout test
 catkin build
 source devel/setup.bash
 roslaunch planning planning_demo.launch
