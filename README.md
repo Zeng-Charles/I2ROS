@@ -1,6 +1,6 @@
 # Project Overview
 
-This repository contains all ROS 1 nodes, launch files, Unity/Gazebo assets and auxiliary scripts that enable an autonomous vehicle to drive safely along a pre‑defined loop track.
+This repository contains all ROS 1 nodes, launch files, Unity assets and auxiliary scripts that enable an autonomous vehicle to drive safely along a pre‑defined loop track.
 
 # Getting Started
 
@@ -15,7 +15,6 @@ sudo apt install liboctomap-dev ros-noetic-octomap-msgs ros-noetic-octomap ros-n
 
 ```bash
 cd team12
-git checkout test
 catkin build
 source devel/setup.bash
 roslaunch planning planning_demo.launch
